@@ -231,7 +231,7 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 | Classifier through the host pins | 3/3 widths, 768/768 byte comparisons | `LEARN_JOBS=2 python3 -m unittest discover -s test -p 'test_classifier.py'` |
 | Golden model | 14/14 benches | `python3 -m bakeoff.run --candidate cand_table --strict` |
 | Harness and model self-check | 191/191 and model OK | `python3 -m bakeoff.harness.selftest`<br>`python3 -m bakeoff.cand_table.selfcheck` |
-| Flow scripts | 53/53 including slack, build configuration and replay errors | `python3 -m unittest discover -s test/flow` |
+| Flow scripts | 54/54 including the layout version, slack, build configuration and replay errors | `python3 -m unittest discover -s test/flow` |
 | RTL lint | 0 warnings | `make -C test lint` |
 | Reset and synthesis | 2,114 asynchronous reset connections, 2 SRAMs, 9.542 ns estimated decision path before wires | `make -C test/synth generic ihp timing` |
 | Tang Nano 9K | 27 MHz target met, 28.12 MHz routed estimate | `make -C fpga/tang_nano_9k bitstream` |

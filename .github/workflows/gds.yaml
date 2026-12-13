@@ -16,7 +16,10 @@ jobs:
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttihp27a
         with:
-          pdk: ihp-sg13cmos5l # or ihp-sg13g2
+          pdk: ihp-sg13cmos5l
+          # Keep the layout engine and IHP PDK from run 45129121090.
+          # The 3.1.0rc1 default routed signals through SRAM power stripes in run 49069050052.
+          librelane-version: '3.1.0.dev4'
 
       # proteus: LibreLane's own table is cut short in the log and the violating pins are only in an artifact.
       # This prints both, also after a failed layout, and fails on a violation or a missing figure.

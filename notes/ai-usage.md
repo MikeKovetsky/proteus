@@ -486,3 +486,17 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     34/34 and 36/36, plus 12/12 offline Qubx tests. ASIC signoff is
     reported separately in the [GDS workflow](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain).
     No live account, physical board or competition submission was involved.
+
+64. **Public build and layout tool version, 12 December 2026.** Codex
+    published `8afab04` at Mike's request, cloned it and reproduced both
+    replay files byte for byte. [Tests](https://github.com/MikeKovetsky/proteus/actions/runs/49069050021)
+    and [docs](https://github.com/MikeKovetsky/proteus/actions/runs/49069049998)
+    passed. The [first layout](https://github.com/MikeKovetsky/proteus/actions/runs/49069050052)
+    reported 488 routing errors, shorts to VPWR inside the lower SRAM
+    and one fast hold violation. The action had switched from LibreLane
+    `3.1.0.dev4` to `3.1.0rc1`, also changing the IHP PDK. Codex selected
+    the [previous build's version](https://github.com/MikeKovetsky/proteus/actions/runs/45129121090)
+    through the action's version input. The new workflow test failed
+    without that input and all 54 flow tests passed with it. The RTL,
+    physical constraints, layout checks and independent precheck stayed
+    unchanged. Each layout result belongs to its own run.

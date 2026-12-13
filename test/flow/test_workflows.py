@@ -56,6 +56,14 @@ def code(step):
 
 
 class Workflows(unittest.TestCase):
+    def test_cmos5l_layout_uses_an_explicit_librelane_version(self):
+        gds = jobs(dict(workflows())["gds.yaml"])["gds"]
+        build = next(step for step in steps(gds) if "uses: TinyTapeout/tt-gds-action@" in step)
+        self.assertRegex(build, r"(?m)^          pdk: ihp-sg13cmos5l(?: +#.*)?$")
+        # A change to the action's default changed both the router and the IHP PDK.
+        version = r"\d+\.\d+\.\d+(?:\.dev\d+|rc\d+)?"
+        self.assertRegex(build, rf"""(?m)^          librelane-version: (['"]?){version}\1(?: +#.*)?$""")
+
     def test_layout_report_runs_after_a_failed_build_too(self):
         gds = jobs(dict(workflows())["gds.yaml"])["gds"]
         gds_steps = steps(gds)
