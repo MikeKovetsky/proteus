@@ -23,7 +23,7 @@ all: sim test
 
 $(SIM_BIN): $(RTL_SRCS) sim_risk_gate.cpp
 	mkdir -p $(BUILD)
-	verilator --cc --exe --build -j 0 --no-timing \
+	verilator --cc --exe --build -j 2 --no-timing \
 		--Mdir $(BUILD)/obj_dir \
 		--top-module tt_um_mikekovetsky_proteus \
 		-Wno-TIMESCALEMOD -Wno-UNUSEDSIGNAL -Wno-UNDRIVEN -Wno-PINMISSING -Wno-WIDTH -Wno-SPECIFYIGN -Wno-STMTDLY \
@@ -33,7 +33,7 @@ $(SIM_BIN): $(RTL_SRCS) sim_risk_gate.cpp
 sim: $(SIM_BIN)
 
 test: $(SIM_BIN)
-	python3 test_risk_gate.py
+	cd ../.. && python3 -m unittest discover -s examples/qubx_risk_gate -v
 
 demo: $(SIM_BIN)
 	python3 demo_tui.py

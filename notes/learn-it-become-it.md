@@ -1,4 +1,19 @@
-# Learn it, become it
+# First learning study · What the probes missed
+
+This draft records an early implementation. Its speed limits, command
+examples and trial outcomes belong to that revision. Later changes include
+indexed dispatch, selected SPI reset and judge-chosen secrets. Start with
+the [current guide](../learn/) for new experiments.
+
+The [original 160 rows](../learn/results/families.jsonl) include 106 exact
+copies, 15 refusals and 39 wrong copies carrying the general warning.
+Those devices are now development data. To replay the historical host with
+a full checkout, source `~/oss-cad-suite/environment` and run
+`LEARN_JOBS=2 python3 -m learn evaluate --host first`. The
+[archive loader](../learn/lab/families.py) preserves the seed and checks
+the frozen host digest. The text below preserves the original review.
+
+## Original draft
 
 **This is a draft. It is not for publishing, and its claims wait for Mike.** Everything below was measured in
 simulation. The devices were made up for this, and nothing has run on hardware.

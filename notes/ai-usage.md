@@ -1,6 +1,16 @@
-# How AI was used
+# Engineering log · How AI contributed to Proteus
 
-A dated log, written as the work happens. The verification write-up's AI section is drafted from it (R11).
+This is the dated record behind [the competition disclosure](../WRITEUP.md#6-how-we-used-ai).
+It includes rejected approaches, corrections, reviewer findings and decisions
+reserved for Mike. Entries report what was known when each run happened.
+Use the [verification record](../WRITEUP.md#4-verification) for current results.
+
+| Entries | Follow the work |
+|---|---|
+| 1–40 | Planning, three architecture candidates, RTL, physical implementation and verification |
+| 41–49 | [Pin-test decision](landing-decision.md), program fixes and the [first learning study](learn-it-become-it.md) |
+| 50–55 | RTL v2, independent protocol oracles, FPGA and the order gate |
+| 56–61 | Regression repairs, [blind swap](../examples/blind_swap/), [adversarial exchange](../examples/adversarial_exchange/), [learned venue](../examples/mystery_exchange/) and documentation checks |
 
 ## 2026-11-16
 
@@ -284,4 +294,195 @@ A dated log, written as the work happens. The verification write-up's AI section
     interactive Judge Mode TUI (`make -C examples/qubx_risk_gate demo`). Updated `README.md` with Mike's live
     TUI screenshot and annotated die image, updated `docs/{architecture,isa,programming}.md` for RTL v2, and
     drafted `WRITEUP.md`. Zero lines of `src/` RTL modified; all 130/130 RTL pin tests remain green.
+56. **Independent project review and supplemental simulation (2026-12-12).** At Mike’s request, Codex reviewed
+    `2cae77c`, checked the CI evidence and ran local compiler (68/68), flow (50/50), bake-off (14/14), Pico
+    mock (2/2), Qubx (4/4) and learner tests (80 passed, 2 archive errors across 82 tests in two groups).
+    Temporary probes reproduced a complete altered UART frame during a kill, SPI reset behavior with CS low,
+    lost trace time after saturation and Ethernet receive failures at different start phases. In scratch copies,
+    separating the historical archive reference from its seed restored 6/6 family tests. Alternating preamble
+    acquisition timing improved the two-polarity Verilator sweep from 132/170 to 166/170 while retaining 130/130
+    existing RTL pin tests. Four cases remain open. Compared TCAM and tree dispatch on two known SPI models.
+    The report, reproductions and experimental changes were kept outside the checkout. Hardware was not tested.
 
+57. **Review fixes and regression evidence (2026-12-12).** At Mike's request, Codex implemented the
+    two-phase Ethernet receiver, the opt-in SPI select guard, continuous-prefix trace capture with a
+    truncation flag, the five-byte order reply and its receiver, the Pico 2 wiring and host changes,
+    27 MHz probe images, and the digest-checked historical replay with unchanged device seeds. Added
+    regression CI, a one-device swap demo, a reset connectivity checker and the verification snapshot.
+    The simulation demo learned 51 flash states, used 204 entries and matched 29 controller transactions.
+    The full learner suite passed 85/85 after an earlier run crossed probe regeneration and failed its
+    consistency check. The expanded stopped/running-clock reset test and both board-clock tests also
+    passed separately. Qubx passed 7/7 with 1,024 kill offsets and Pico mocks passed 5/5.
+    Pin checks passed 130/130 each in Icarus, Verilator and pre-layout IHP functional simulation.
+    The Ethernet suite passed 596/596 each in Icarus and Verilator. The four paired I2C cases passed. The optional
+    historical gap suite passed 4/5 because its unflagged direct read contradicts Scenario 7. Both
+    original tests remain unchanged. Lockstep matched 324/324 traces over 3,054,352 clocks and detected
+    23/23 mutants. All 6 oracles, 68 compiler tests, 14 benches, 191 harness checks, 50 flow tests,
+    four trace boundary cases, lint, model self-check and the 8E1 example passed. Verified structural
+    reset connectivity for 2,114 flops and observed rejection of a disconnected reset. The Tang Nano
+    build met 27 MHz. No new ASIC layout, routed tests, physical measurements or submission were made.
+
+58. **Blind SPI swap (2026-12-12).** Mike asked to turn the learning feature into a judge-chosen
+    hardware challenge. Codex added an optional bounded SPI discovery pass, a slower 27 MHz probe
+    image, the isolated bridge, private card generator, RP2040 target and independent controller,
+    transcript checks, one-bit image mutation, a saved pin replay and regression tests. The host learns
+    through the existing load/exchange interface. The challenge design and fixture are from the same
+    project. Choosing fresh values does not make this an independent protocol evaluation.
+    Built a target UF2 with Pico SDK 1.5.1, tested its C edge handler natively, and simulated both the
+    60 MHz and 27 MHz configurations. No boards were connected and no firmware was flashed.
+    The public PROTEUS! example used 3,328 queries under the read-window contract versus 64,389
+    with the general learner. Both and the 27 MHz rehearsal emitted identical 901-byte images.
+    At 6 MHz the controller matched 3,606 transactions. The exhaustive product covered 809 pairs
+    and 206,674 steps including resets. A missing device and a one-bit mutation were both caught.
+    The 27 MHz simulation matched at 2.7 MHz. Twelve additional randomized cards passed the
+    controller, model and negative checks. These were development runs on our own fixture.
+    Full learner discovery passed 92/92. A later 21/21 focused run covered the nine challenge
+    tests, including two added cases for a two-read machine and a silent mode, giving 94 distinct
+    passes. The 18/18 follow-up included board clocks and selected reset. Pico host mocks passed
+    5/5. MicroPython cross-compilation passed for 16 files. The fresh Tang bitstream matched
+    the prior binary, met 27 MHz with a 27.88 MHz estimate and had one dedicated-route warning
+    on ui_in[2]. Routing completed with zero errors. A local public rehearsal kit packages the
+    sample firmware, controller, host bridge, bitstream, wiring notes, checksums and pin replay.
+59. **Adversarial Exchange (2026-12-12).** Mike asked for a trading feature and a team to
+    implement and test it. Codex split the venue program, gateway and Qubx replay, and
+    independent Icarus checker across three agents. Codex wrote the second Proteus program
+    for arrival timing, joined the simulators at their pads, and integrated the search,
+    evidence and replay. The lab uses a synthetic one-order protocol. We deliberately
+    planted the two ledger faults and the pending-exposure mistake in our own clients.
+    The first scheduler could fire on a stale high ARMED input. A fresh-edge wait fixed it.
+    The regression caught the old image and all 256 schedule codes passed. The bridge
+    compares settled levels on ticks when both chips change outputs. The two venue
+    images use 100 entries apiece and differ in row 15. The scheduler uses 125 entries.
+    The 33/33 exchange tests included an independent Icarus pin oracle with 134 races,
+    six rejects, reset and reload, and a wrong-policy control. The Verilator sweep
+    covered 132 distinct sessions. The reference matched all of them. Our two fault
+    injections missed 66 fills and double-booked 33. Four minimal witnesses reproduced.
+    Both the saved programs and a complete fresh run were checked. Shifting an edge
+    and changing an image bit were detected. Separate offline Qubx 5.9.0 tests passed
+    5/5. Its account manager matched all 132 sessions over 396 events with synthetic
+    prices, trade identities and times. NumPy issued two deprecation warnings in Qubx.
+    Codex exercised the replay's 528 gateway and schedule combinations, including
+    the optional Qubx results, and checked keyboard navigation and narrow layouts.
+    The existing gate passed 7/7. The simulated exposure example ended at 120 and
+    60 shares under the two host policies. The 100-share cap applied on the host.
+    After refreshing cached builds from an old CAD path and installing the oracle
+    packages in a temporary directory, both simulators passed 130/130 pin tests
+    and the third-party oracles passed 6/6. Lint, 68 compiler tests, 14 benches
+    and 50 flow tests passed. No physical chip, live order or external account was used.
+60. **Mystery Exchange (2026-12-12).** Mike asked to combine the two flagships and
+    swarm implementation and verification. Codex assigned independent SystemVerilog
+    reference hardware, the learned-table compiler and two-chip testbench, and the
+    gateway search and optional Qubx adapter to three agents. Codex integrated them
+    through the existing SPI classification tree, locked child and the stock 3 Mbaud
+    receiver, built the commitment, evidence, arithmetic comparison, replay and UI,
+    and wrote integration tests and documentation. The reference circuit and the
+    learner are both from this project. The ASIC RTL did not change for the example.
+    The probe bench records ten UART cells. A Verilated Proteus receives these cells
+    before any answer goes to the learner. The host infers the six-symbol state table
+    and freezes the replacement before reveal. Replay of the last byte is specified
+    separately. For the public card, 1,390 queries and 5,589 replies yielded 16 states
+    and a 261-row program with three TCAM rules. The abstract check covered 96 edges.
+    A reviewer identified missing checks for truncated logs and successors before
+    resend. Codex added both and a checksum check before the optional account replay.
+    The timing check covers 1,056 combinations twice. The full public comparison
+    matched 12,890 bytes in 2,548 sessions, detected one corrupted SRAM bit and
+    reproduced four shortest failures out of 399 short histories. The four client
+    errors are planted. Three fresh private-card comparisons passed. The referee tests
+    rotate all 36 clip partitions per order across all 64 priority masks. Only a subset
+    of the 82,944 combinations went through full discovery and replacement.
+    A second-card test initially compared a fresh clone with the original still at
+    the last probe state. Resetting both fixed the fixture. The final suite passed
+    36/36. Optional Qubx 5.9.0 tests passed 6/6, with two upstream NumPy warnings.
+    Positions and deals agreed in all 399 histories under both synthetic notification
+    orders. Replays changed lifecycle status in 40 histories with fill first, zero
+    with rejection first. This does not establish a Qubx defect. The prior exchange
+    suite passed 33/33, targeted learner, isolation and SPI challenge tests 35/35,
+    compiler tests 68/68, flow tests 50/50, and RTL lint was clean. No physical
+    hardware was used and no live orders or external messages were sent.
+
+61. **Documentation and replay verification (2026-12-12).** Mike asked for the
+    project’s strengths to be easier to see. Codex rewrote the public overview,
+    competition draft, reference and demonstration guides, test instructions
+    and board notes. It added orientation to the historical records while
+    retaining prior decisions, findings and agent rules. The new timing diagram
+    uses the measured second race in the public venue report at offsets 0 and
+    +1. Codex included self-contained HTML captures for the two public cards
+    and a guide to regenerating them. The SPI run used 3,328 queries in the
+    fast profile and 64,389 in the general learner. Both produced identical
+    901-byte images, matched 3,606 transactions and checked 809 reachable
+    RTL pairs and 206,674 transitions and resets. The flash swap separately
+    matched 29 transactions. The venue replay matched 12,890 event bytes
+    over 2,548 sessions. Both exchange demos, both account replays and the
+    order-gate showcase ran offline.
+
+    Local checks passed 94/94 learner tests in one discovery run, 130/130
+    pin tests on each of Icarus and Verilator, 6/6 protocol oracles, 4/4
+    paired I²C cases, four trace checks, 68/68 compiler tests, 191/191
+    harness checks, 14/14 scenarios for each of three candidates, each
+    candidate’s additional checks, 50/50 flow tests and 5/5 Pico mocks.
+    The trading suites passed 36/36, 33/33 and 7/7. After correcting the
+    optional test module name, 11/11 Qubx checks passed. The replay matched
+    all 132 single-order accounts. Both two-order notification sequences
+    preserved positions and deals in all 399 histories. The status observation
+    repeated in 40 versus zero histories.
+
+    A stale generated Make dependency pointed to an old Verilator directory.
+    Codex set aside the ignored lockstep cache and rebuilt. The model matched
+    324/324 traces over 3,054,352 clocks and all 23/23 mutants were detected.
+    RTL lint passed. Synthesis reproduced 2,114 asynchronous reset connections,
+    two SRAM macros and the 10.012 ns pre-wire decision estimate. Codex ran
+    the worked UART and classifier, checked local Markdown links and tables,
+    parsed the SVG, checked the replay scripts and verified the generated
+    evidence table. This documentation pass changed no RTL or tests. The
+    mapped pin, Ethernet phase and board build results come from earlier
+    runs. No new ASIC layout, routed simulation or physical board test ran.
+
+62. **Pre-submission review (2026-12-12).** Mike requested a team review.
+    Three Codex reviewers examined the RTL and compiler, the learning lab
+    and the trading examples. The lead checked the public revision, build
+    evidence and CI, reproduced the priority failures and wrote the
+    [review and runnable probe](pre-submission-review.md). Tests exposed
+    an order commit after kill acknowledgment, a missed SPI reply bit and
+    a FIFO wait compiled as a pin test. The review also used controlled
+    report corruption, monitor faults and timing variations to check
+    whether the verification tools detect bad evidence.
+
+    A clean copy including the local candidate files passed RTL lint,
+    130/130 pin tests on each simulator, 36/36 Mystery Exchange tests,
+    33/33 Adversarial Exchange tests and 7/7 gate tests. The public SPI
+    rehearsal matched 3,606 transactions. Separate checks passed 68/68
+    compiler tests, 50/50 flow tests, 14/14 table-model benches and 768/768
+    classifier comparisons. The Tang build met 27 MHz. An offline Qubx
+    cross-check varied event timestamps and delivery order independently.
+    The review changed only notes and the requirements checklist. No new
+    ASIC layout, physical test, publication or submission took place.
+
+63. **Repair and release checks (2026-12-12).** Mike requested a team
+    implementation of the [review findings](pre-submission-review.md) and
+    authorized publication on main with GitHub Actions. Three Codex workers
+    handled trading programs and replays, the learning lab, and the compiler
+    and trace recorder. The lead integrated the changes, separated FPGA
+    clock configurations, hardened layout and mutation checks, and added
+    CI checks for classifier behavior and the verification snapshot.
+
+    The three priority probes now reject the disabled order, return
+    `FF 27` with MISO driven at the revised SPI timing limits, and reject
+    the ambiguous FIFO condition at compile time. Tightening the timing
+    contract retained the public 6 MHz program. The gate charges its rate
+    allowance at the commit trailer. A second Qubx control varied delivery
+    and event time independently over 1,596 cases.
+
+    All 100 learner tests passed, including the 56 SPI boundary cases,
+    27 MHz timing check, receipt validation and capture fault injection.
+    The same 130 pin tests passed on Icarus, Verilator and the mapped IHP
+    netlist. Both simulators passed 596/596 Ethernet cases. All six
+    independent protocol tests and the four paired I²C command tests
+    passed. The frozen historical I²C conflict remained 4/5. Compiler tests
+    passed 73/73, trace tests 8/8 and classifier comparisons 768/768.
+    A clean export passed 53/53 flow tests and 324/324 traces over
+    3,054,352 clocks. Every one of the 23 mutations produced confirmed
+    mismatches. The FPGA build reached a routed estimate of 28.12 MHz
+    for a 27 MHz constraint. The three trading suites passed 10/10,
+    34/34 and 36/36, plus 12/12 offline Qubx tests. ASIC signoff is
+    reported separately in the [GDS workflow](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain).
+    No live account, physical board or competition submission was involved.

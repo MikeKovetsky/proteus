@@ -17,6 +17,7 @@ machine i2c_probe
     const LOW  = 80              # SCL is low for LOW + 3 clocks
     const HIGH = 63              # and high for HIGH + 4
     const US   = 60
+    const STRETCH = 65535
 
 # One SCL pulse, entered with SCL low.
 macro pulse(SET)
@@ -91,7 +92,7 @@ sto:    use pulse(SDA=0)
 
 clock:  hold LOW - 25
         SCL=z, hold 2
-        T=65535
+        T=STRETCH
 cwait:  wait => SCLI: high | tz: stuck
 stuck:  push2=1
 high:   hold HIGH - 1

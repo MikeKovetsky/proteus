@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proteus · SPI replay</title>
+<style>
+:root {color-scheme:light dark;--ink:var(--foreground,light-dark(#182331,#ebeff4));--dim:var(--muted-foreground,light-dark(#566475,#afb9c5));--line:var(--border,light-dark(#d8dfe6,#3a444e));--green:light-dark(#086851,#69e2bd);--blue:light-dark(#245abe,#92bdff);--red:light-dark(#b53222,#ff998c);--mono:var(--font-mono,ui-monospace,monospace)}
+* {box-sizing:border-box}
+body {font:15px/1.45 var(--font-sans,system-ui,sans-serif);color:var(--ink);margin:0 auto;max-width:860px}
+main {margin:16px auto}
+header,.row,.nav {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header,.small,.nav {font:12px/1.5 var(--mono);color:var(--dim)}
+header {border-bottom:1px solid var(--line);padding-bottom:10px;letter-spacing:.04em}
+strong {color:var(--ink)}
+h1 {font-size:clamp(22px,4vw,30px);line-height:1.2;letter-spacing:-.035em;margin:18px 0 7px;font-weight:650}
+p {margin:4px 0 14px}
+code,button,output {font:inherit;font-family:var(--mono)}
+button {border:1px solid var(--line);cursor:pointer;color:var(--ink);background:none;padding:7px 10px;border-radius:7px}
+button:hover {border-color:var(--ink)}
+button:focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+button[aria-pressed=true]{color:var(--green);background:color-mix(in srgb,var(--green) 9%,transparent);border-color:var(--green)}
+#fault[aria-pressed=true]{color:var(--red);border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.group {display:flex;gap:4px;flex-wrap:wrap}
+#reads {display:grid;grid-template-columns:84px repeat(11,minmax(0,1fr));margin:18px 0 8px;align-items:center;font:14px/1.4 var(--mono)}
+#reads button {border:0;border-radius:5px;display:grid;padding:7px 0;gap:7px;font-weight:500}
+#reads button:hover {outline:1px solid var(--line)}
+#reads button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--green)}
+#reads>span {display:grid;gap:7px;font-size:12px;color:var(--dim)}
+.orig {color:var(--blue)}
+.copy,#verdict {color:var(--green)}
+.bad {color:var(--red)}
+.row {font-size:13px}
+output {font-weight:600}
+.scope {margin:14px 0 12px;border:1px solid var(--line);border-radius:var(--radius,12px);background:var(--card,light-dark(#f9fbfd,#171f27));padding:12px}
+#plot {display:block;width:100%;height:176px;margin:5px 0}
+details {padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+summary {cursor:pointer;font-weight:550}
+pre {font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:520px){main{margin:8px auto}#reads{grid-template-columns:59px repeat(11,minmax(0,1fr));font-size:12px}#reads>span{font-size:11px}button{padding:6px 5px}header{font-size:11px}.scope{padding:7px}.nav{font-size:11px}}
+@media print{.nav{display:none}}
+</style>
+<main>
+<header><strong>PROTEUS &nbsp;/&nbsp; PIN REPLAY</strong><span id="rate"></span></header>
+<h1 id="headline"></h1>
+<p class="small" id="result"></p>
+<div class="nav">
+<div class="group" role="group" aria-label="Select transaction">
+<button data-read="0">Locked</button><button data-read="1">After unlock</button><button data-read="2">Read again</button>
+</div>
+<button id="fault" aria-pressed="false">Flip 1 SRAM bit</button>
+</div>
+<div id="reads" role="group" aria-label="Select a byte to inspect"></div>
+<div class="row"><output id="verdict" aria-live="polite"></output><span class="small" id="sequence"></span></div>
+<section class="scope">
+<div class="row"><strong id="focus"></strong><span class="small" id="time"></span></div>
+<svg id="plot" role="img" aria-label="Pin transitions and rising edge samples"></svg>
+<div class="small">Select a byte above. Vertical guides mark the rising edges where the controller sampled MISO.</div>
+</section>
+<details><summary>How the swap was checked</summary><pre id="proof"></pre></details>
+<details><summary>Recovered datasheet</summary><pre id="sheet"></pre></details>
+</main>
+<script type="application/json" id="capture">__CAPTURE__</script>
+<script>
+const $=id=>document.getElementById(id), d=JSON.parse($("capture").textContent);
+const hex=n=>n.toString(16).toUpperCase().padStart(2,"0");
+let sel=1, pos=1, fault=false;
+const original=()=>d.traces.original[sel], copy=()=>d.traces[fault?"damaged":"clone"][sel];
+$("rate").textContent="RTL SIMULATION  /  SPI MODE 0  /  "+d.rate/1000+" MHz";
+$("headline").textContent=d.count.toLocaleString("en-US")+" matching transactions";
+$("result").textContent=d.states+" states   ·   "+d.entries+"/512 entries   ·   "+d.rules+" masked rules   ·   "+d.clock/1000+" MHz chip";
+$("sheet").textContent=d.sheet;
+$("proof").textContent="Same controller, fresh RTL instance. Every opcode in every discovered mode, mixed dummy bytes, wrong keys, reset, relock and replay. An empty socket and a one-bit image mutation were both detected.\n\n"+
+ "Board time is simulated. These traces come from the testbench pin monitor. No physical timing is implied.\n\n"+
+ "Device commitment\n"+d.commitment+"\n\nImage SHA-256\n"+d.image+"\n\nController transcript SHA-256\n"+d.transcript;
+function plot(){
+ const a=original(), b=copy(), svg=$("plot"), width=svg.clientWidth, left=width<430?64:83;
+ const begin=a.edges[pos*8]-5, end=begin+80;
+ const x=t=>left+(t-begin)*(width-left-4)/80;
+ svg.replaceChildren();
+ function draw(name,attrs,text){
+   const node=document.createElementNS("http://www.w3.org/2000/svg",name);
+   for(const k in attrs) node.setAttribute(k,attrs[k]);
+   if(text!==undefined) node.textContent=text;
+   svg.append(node);
+ }
+ const grid="var(--line)", dim="var(--dim)";
+ for(let i=0;i<8;i++){
+   const xx=x(a.edges[8*pos+i]), diff=(a.rx[pos]^b.rx[pos]) & (128>>i);
+   if(diff) draw("rect",{x:xx-6,y:4,width:12,height:170,rx:4,fill:"var(--red)",opacity:".15"});
+   draw("path",{d:"M"+xx+" 19V174",stroke:diff?"var(--red)":grid,"stroke-dasharray":"3 3"});
+   draw("text",{x:xx,y:13,"text-anchor":"middle",fill:diff?"var(--red)":dim,"font-size":11},7-i);
+ }
+ [["SCK",a,1,dim],["MOSI",a,2,dim],["Original",a,4,"var(--blue)"],[fault?"Damaged":"Clone",b,4,fault?"var(--red)":"var(--green)"]].forEach(([name,r,mask,color],i)=>{
+   const y=45+i*39, level=line=>y-17*!!(line&mask);
+   draw("text",{x:0,y:y-4,fill:color,"font-size":12},name);
+   let value=r.pins[0][1],path="";
+   for(const [t,line] of r.pins){
+     if(t<=begin) value=line;
+     else if(t<end && ((line^value)&mask)){
+       if(!path) path="M"+left+" "+level(value);
+       path+="H"+x(t)+"V"+level(line);value=line;
+     }
+   }
+   draw("path",{d:(path||"M"+left+" "+level(value))+"H"+x(end),stroke:color,"stroke-width":1.8,fill:"none"});
+ });
+ const byte=a.rx[pos], printable=byte>=32 && byte<=126;
+ const value="0x"+hex(byte)+(byte!==b.rx[pos]?" → 0x"+hex(b.rx[pos]):printable?"  ‘"+String.fromCharCode(byte)+"’":"");
+ $("focus").textContent=(pos?"Byte "+pos:"Opcode")+" · "+value;
+ $("time").textContent="Clocks "+begin+"–"+end+" · "+(80000/d.clock).toFixed(2)+" µs";
+}
+function update(){
+ const a=original(), b=copy(), area=$("reads");
+ document.querySelectorAll("[data-read]").forEach(el=>el.setAttribute("aria-pressed",!fault && +el.dataset.read===sel));
+ $("fault").setAttribute("aria-pressed",fault);
+ area.replaceChildren();
+ const labels=document.createElement("span");
+ labels.innerHTML="<span>MOSI</span><span class='orig'>Original</span><span class='"+(fault?"bad":"copy")+"'>"+(fault?"Damaged":"Clone")+"</span>";
+ area.append(labels);
+ let mismatches=0;
+ a.tx.forEach((byte,i)=>{
+   const btn=document.createElement("button"), diff=a.rx[i]!==b.rx[i];
+   if(diff)mismatches++;
+   btn.innerHTML="<span>"+hex(byte)+"</span><span class='orig'>"+hex(a.rx[i])+"</span><span class='"+(diff?"bad":"copy")+"'>"+hex(b.rx[i])+"</span>";
+   btn.setAttribute("aria-pressed",i===pos);
+   btn.setAttribute("aria-label",(i?"Response byte "+i:"Command")+", original "+hex(a.rx[i])+", replay "+hex(b.rx[i]));
+   btn.onclick=()=>{pos=i;update();area.children[i+1].focus()}; area.append(btn);
+ });
+ const text=String.fromCharCode(...a.rx.slice(1).filter(x=>x!==255));
+ $("headline").textContent=mismatches?"One changed bit broke the swap":d.count.toLocaleString("en-US")+" matching transactions";
+ $("verdict").style.color=mismatches?"var(--red)":"var(--green)";
+ $("verdict").textContent=mismatches?"Mismatch · "+mismatches+" changed byte"+(mismatches>1?"s":""):"Match · "+(text?"“"+text+"”":"locked");
+ $("sequence").textContent=(sel?d.key.map(hex).join(" → ")+" → ":"Reset → ")+(sel===2?hex(a.tx[0])+" → ":"")+hex(a.tx[0]);
+ plot();
+}
+document.querySelectorAll("[data-read]").forEach(el=>el.onclick=()=>{sel=+el.dataset.read;pos=1;fault=false;update()});
+$("fault").onclick=()=>{fault=!fault;sel=1;pos=1;update()};
+window.addEventListener("resize",plot);
+update();
+</script>
+</html>

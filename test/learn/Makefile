@@ -1,4 +1,4 @@
-# The learn-and-become tests. They are not in CI: the workflows run `make -C test` only.
+# The learn-and-become tests. The regressions job needs full Git history to replay the frozen host.
 #
 #   source ~/oss-cad-suite/environment
 #   make -C test/learn          every test (a few minutes: it learns and replaces three devices on RTL)
@@ -7,7 +7,7 @@
 #
 # Verilator, Icarus and cocotb come with the OSS CAD Suite.
 
-QUICK = test_guarantee test_learner test_table test_generators test_isolation test_lab test_families test_baselines
+QUICK = test_guarantee test_learner test_table test_generators test_isolation test_lab test_families test_baselines test_board_clock test_selected_reset test_challenge test_verification
 
 .PHONY: all quick
 all:

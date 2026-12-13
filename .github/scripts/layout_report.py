@@ -16,13 +16,15 @@ Failing: max slew, max cap, setup and hold violations in any corner, routing, LV
 missing figure. Max fanout is printed and does not fail.
 """
 import json
+import math
 import os
 import re
 import sys
 from glob import glob
 
 CORNERS = ("nom_fast_1p32V_m40C", "nom_typ_1p20V_25C", "nom_slow_1p08V_125C")
-# (column, metric, whether a value above 0 fails)
+# (column, metric, whether this count must be zero). Both slacks must
+# independently be finite and nonnegative, even with zero violations.
 COLUMNS = (
     ("max slew", "design__max_slew_violation__count", True),
     ("max cap", "design__max_cap_violation__count", True),
@@ -83,12 +85,15 @@ def figures(logs):
         cells = []
         for column, metric, fails in COLUMNS:
             value = metrics.get("%s__corner:%s" % (metric, corner))
-            if value is None:
+            slack = metric.endswith("__ws")
+            if value is None or (not slack and isinstance(value, float) and not value.is_integer()):
                 cells.append("MISSING")
                 problems.append("%s: no %s figure" % (corner, column))
                 continue
-            cells.append("%.4f" % value if metric.endswith("__ws") else "%d" % value)
-            if fails and value != 0:
+            cells.append("%.4f" % value if slack else "%d" % value)
+            if slack and (not math.isfinite(value) or value < 0):
+                problems.append("%s: invalid %s (%s)" % (corner, column, value))
+            elif fails and value != 0:
                 problems.append("%s: %d %s violations" % (corner, value, column.replace(" vios", "")))
         lines.append("%-22s" % corner + "".join("%13s" % cell for cell in cells))
     return lines, problems

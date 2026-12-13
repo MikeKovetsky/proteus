@@ -1,44 +1,56 @@
-# Writing a protocol for proteus
+# Write a protocol for Proteus
 
-This guide writes a protocol that none of the 14 bench programs uses, a UART with an even-parity bit (8E1), from
-the spec to a program that runs on the chip's model and is checked by a decoder written for the example. Then it shows
-the patterns the bench programs use for the harder parts of a protocol: exact bit loops, edges with time-outs,
-clock recovery and CRCs.
+Build a UART with **eight data bits, even parity and one stop bit**. The
+stock UARTs use 8N1. Adding a parity bit exercises the programmable LFSR,
+forces a new timing calculation and gives us a fault we can inject.
 
-You need Python 3.9 or later and this repository; every command runs from the repository's root. Keep
-[isa.md](isa.md) open for the exact rules. [architecture.md](architecture.md) explains the machine.
+Run this from the repository root with Python 3.9 or later. The example
+uses only the standard library and the cycle model.
+
+```sh
+python3 docs/examples/run_uart_8e1.py
+```
+
+Look for `uart_8e1: ok`. The script builds a transmitter, a receiver and a
+duplex pair, checks the pins in both directions and sends deliberately bad
+frames. The **duplex image occupies 36 of the 512 rows**. Follow the rest of
+the guide to see where each row and clock goes.
+
+[Transmit](#4-the-transmitter) · [Read a listing](#5-compile-it-and-read-the-listing) · [Receive](#6-the-receiver) · [Simulate](#8-run-it-on-the-model) · [Protocol patterns](#11-patterns-from-the-bench-programs) · [Dispatch and trace](#13-beyond-the-uart)
 
 ## 1. The workflow
 
-1. Read the protocol's spec and write down, bit by bit, what happens on each wire and when.
-2. Choose the pins (P0 to P7), the host channels, and the clock counts. The chip runs at 60 MHz, so a
-   microsecond is 60 clocks.
-3. Write the program, one line per clock, in a `.fsm` file.
-4. Compile it and read the listing.
-5. Run it on the model with a script that plays the other end of the wire and judges the pins with its own
-   decoder, not with anything the program computes.
-6. Compile it to an image and load it into the chip.
+| Decide | Write down | Check |
+|---|---|---|
+| Wire contract | Idle levels, sample edges, bit order, clock error and error handling | A decoder that only sees pin levels |
+| Schedule | P0–P7 mappings, channels, machines and turns per bit | Shortest legal input pulse and longest path to the next sample |
+| State machine | One `.fsm` file with actions and successor rules | [Compiler listing](isa.md#51-the-listing) including copies |
+| Image | Table, machine configuration and shared classifier rules | [Loader and trace](info.md) on simulated RTL |
+
+At 60 MHz one microsecond is 60 clocks. The [architecture](architecture.md)
+explains how those clocks are shared. Keep the [ISA reference](isa.md) handy
+for field limits and compiler diagnostics.
 
 ## 2. Seven rules of timing
 
-Most mistakes break one of these. [isa.md, "How a machine steps"](isa.md#1-how-a-machine-steps) has the detail.
+1. **Budget turns.** With n machines a turn lasts n clocks. An ordinary state
+   takes one turn. Loops, macros and `hold` can span many turns.
+2. **Read first, update together.** `TX=d, shift` sends the current end bit of
+   S and then shifts. The other actions use the same starting values.
+3. **Test the intended value.** `K-=1 => kz: done` tests K before decrementing.
+   To observe the new value, test on the next line or after a multi-turn hold.
+4. **Count a hold once.** `hold n` lasts n turns including the action turn.
+   Rules run on the last turn. For n ≥ 2 they see the earlier updates.
+5. **Allow for the pads.** The default input path takes two clocks and the
+   output register takes one. With one machine a gated `when` action answers
+   in three clocks. Branching to a pin-writing state takes four.
+6. **Keep waits repeatable.** Only pin operations can accompany `wait` or
+   `halt`. Move a byte on a separate line so the wait cannot pop it twice.
+7. **Leave time for the CRC comparison.** The `crc` flag trails the LFSR by
+   one turn. Leave an intervening state, or use at least three turns for a
+   hold that steps the LFSR and then tests `crc`.
 
-1. **One line is one clock.** With n machines it is one turn, n clocks, and every count in the program counts
-   turns.
-2. **A line's actions all happen together, at the end of its clock.** They read the registers as they were at
-   its start: `TX=d, shift` sends the bit that was at the end of S, then shifts.
-3. **Rules do not see their own line's actions.** `K-=1 => kz: done` tests K before the decrement. Test it on
-   the next line, or on a `hold` line.
-4. **`hold n` lasts n clocks.** Its actions happen on the first and its rules are tested on the last, so from
-   n = 2 the rules see the actions. The `crc` flag needs n = 3 (rule 7).
-5. **Inputs arrive 2 clocks late and outputs leave 1 clock late.** A line that sees an input change is 2 clocks
-   after the change on the wire, and a pin it sets changes 1 clock after the line. A pin operation gated with
-   `when` answers an input in 3 clocks; a rule that moves to a line that sets the pin answers in 4.
-6. **A waiting line (`wait`, `halt`) may only set pins.** "Do this, then wait" is two lines.
-7. **The `crc` flag is one turn behind the LFSR.** Put at least one line between the last LFSR step and the
-   line that tests `crc`.
-
-## 3. The spec: UART 8E1
+## 3. The UART 8E1 wire contract
 
 1. The line idles high.
 2. A frame is a start bit (0), 8 data bits least significant first, a parity bit and a stop bit (1): 11 bits.
@@ -190,7 +202,7 @@ changing that line, and checks both directions at once.
 python3 docs/examples/run_uart_8e1.py
 ```
 
-It should print this, in under a second, and exit with status 0:
+A successful run exits with status 0 and prints the following checks.
 
 ```
 tx: 10 states in 13 entries, a 123-byte image
@@ -339,8 +351,9 @@ K holds 15 at most and S 8 bits: a longer word is bytes counted by J or N, as in
 
 `wait => edge: X | tz: Y` waits for input A to change, and gives up when the timer runs out. That one line is a
 time-out, an end-of-frame detector, and, when every edge reloads the timer, clock recovery: the receiver re-times
-itself on the sender's edges. [eth10_rx.fsm](../bakeoff/cand_table/programs/eth10_rx.fsm), after the
-start-of-frame byte:
+itself on the sender's edges. This simplified single-edge example starts after the delimiter.
+The [shipped Ethernet receiver](../bakeoff/cand_table/programs/eth10_rx.fsm)
+also uses the alternate sampling phase, described in section 13.
 
 ```
 frame:  K=8, N=0, crc=init
@@ -374,7 +387,10 @@ Other forms of the same idea:
 3. **Settle before `edge`.** `edge` compares input A with its level on the previous turn, and after reset that
    level counts as 1. eth10_rx starts with `hold 4` so no false edge is taken.
 
-Only input A has `edge`, so declare the pin you time on first.
+By default `edge` watches A. With `edge_b` it watches A and B. The current
+[Ethernet program](../bakeoff/cand_table/programs/eth10_rx.fsm) uses both samples
+of P2, shifts the predicted centre by half a clock for early or late edges and
+uses T to detect sustained drift. A missing mid-bit transition ends the frame.
 
 ### 11.3 CRC and parity
 
@@ -420,19 +436,72 @@ compare it.
 
 ## 12. Before you call a program done
 
-1. It compiles with no warning that a state is never reached.
-2. Every count of clocks is written in a comment, and every path round a timed loop adds up.
-3. No line tests a counter it changes itself, unless it is a `hold` line.
-4. There is a line between the last LFSR step and every `crc` test.
-5. Input sample points allow for the 2-clock synchroniser.
-6. With several machines, every count is in turns.
-7. A script runs it on the model against a decoder written from the spec, at the far end's slowest and fastest
-   clock, and the script fails when the program is broken on purpose.
+- [ ] Review unreachable states, compiler warnings and the actual row count.
+- [ ] Count every path around the shortest timed loop, including waits,
+      counter tests and the return from a subroutine.
+- [ ] Check whether branches need old or new counter values. Allow an extra
+      turn for `crc` and two input clocks for the default synchronizer.
+- [ ] Rerun at the slowest and fastest allowed peer rates with the intended
+      number of machines and a stalled host.
+- [ ] Disturb a parity bit, counter or branch and check that the decoder
+      detects it. Compare the complete image through the [RTL pins](../test/).
 
-## 13. Using RTL v2 features in new protocols
+## 13. Beyond the UART
 
-1. **Opcode & bit-field dispatch in 1 clock:** Replace multi-line `S==...` compare chains with top-level `tcam VAL/MASK -> CLASS` rules and `dispatch tcam4` / `tcam8` / `tcam16` or `dispatch S[7:4]` (see [usb_ls_rx.fsm](../bakeoff/cand_table/programs/usb_ls_rx.fsm), [learn/host/clone_spi.py](../learn/host/clone_spi.py), and [examples/qubx_risk_gate/risk_gate.fsm](../examples/qubx_risk_gate/risk_gate.fsm)).
-2. **Hardware `nRESET` / Kill-Switch on a 4th input:** Bind a 4th pin in `in` (e.g. `in SCK=P0, MOSI=P1, CS=P3, NRST=P4`) when a machine does not need `rx3`; check `!NRST` on critical branches to react within 1 turn.
-3. **Sub-clock edge tracking (8.33 ns):** Use `P2.half` and `edge_b` when recovering jittery 10 Mbit/s line clocks (see the 3-point deadband DPLL in [eth10_rx.fsm](../bakeoff/cand_table/programs/eth10_rx.fsm)).
-4. **On-chip logic analyzer:** Arm Port 3 (`0x03`, `mask`, `0x02`) before triggering a transaction, then stop (`0x00`) and drain `{pins, delta}` pairs to measure exact cycle-accurate wire-to-wire timing without an external logic analyzer.
+### Decide which request won
 
+This is the [Adversarial Exchange](../examples/adversarial_exchange/venue.fsm)
+race loop. Both pins are observed on the same turn.
+
+```text
+race:   wait => MATCH & CANCEL: fill | MATCH: fill | CANCEL: cancel
+```
+
+| MATCH | CANCEL | Next state |
+|---|---|---|
+| 0 | 0 | Stay in `race` |
+| 1 | 0 | `fill` |
+| 0 | 1 | `cancel` |
+| 1 | 1 | `fill`, selected by the first rule |
+
+Change the first target to `cancel`. Only the simultaneous case should
+change. Run `make -C examples/adversarial_exchange demo` with the
+[simulation tools](../test/) enabled to compare the two compiled versions.
+The [learned venue](../examples/mystery_exchange/) uses this pattern for
+six different tie decisions.
+
+### Classify a byte in one turn
+
+Use a slice when the bits already encode the choice. The
+[USB transmitter](../bakeoff/cand_table/programs/usb_ls_tx.fsm) uses
+`dispatch S[1:0] => check | 2: eop`. Use the shared classifier when several
+unrelated opcodes mean the same thing. The [complete classifier](isa.md#413-indexed-dispatch)
+maps `83 87 03` to `01 02 00` in 98 image bytes. Check the listing for
+alignment costs and test overlaps in priority order.
+
+### Escape a stopped SPI clock
+
+After `in SCK=P0, MOSI=P1, CS=P3, NRST=P4`, put `guard_c` on its own line.
+The fourth input consumes the `rx3` condition. Low NRST forces logical CS
+high until both physical inputs return high. Include a CS exit in every
+selected wait, release MISO there and use NRST to choose the reset state.
+The [SPI generator](../learn/host/clone_spi.py) assumes at least 1 µs low
+on P4, followed by deselection before the next transfer. Test reset with
+SCK both stopped and running.
+
+### Recover timing between clock edges
+
+Bind `in RX=P2, RXH=P2.half` and enable `edge_b`. At 60 MHz the samples
+are 8.33 ns apart. The Ethernet receiver checks levels on either side of a
+predicted mid-bit transition and adjusts the next prediction in half-clock
+steps. After a timing change, run `make -C test eth-phase` to sweep phase,
+drift, edge displacement and recovery.
+
+### Read a trace
+
+Once RUNNING, send `03`, the mask and `02` to port 3. Start the transaction.
+Send `00` to stop and read pins/delta pairs until HAS_BYTE clears. At that
+point bit 0 reports truncation. Each delta ends at the new sample. Inputs
+are synchronized and driven outputs are observed internally. Use the
+[trace protocol](info.md#port-3-trace) to reconstruct the capture and an
+external instrument for physical propagation delay.

@@ -32,7 +32,7 @@ class Machine:
     """One machine's registers. The logic that updates them is shared by all machines."""
 
     __slots__ = ("state", "link", "T", "N", "K", "J", "S", "R", "crc", "crc_ok", "prev_a", "prev_b",
-                 "out", "inp", "msb", "poly", "init", "match", "in_b_half", "edge_b", "in_d_en", "in_d")
+                 "out", "inp", "msb", "poly", "init", "match", "in_b_half", "edge_b", "in_d_en", "in_d", "guard_c", "block_c")
 
     def __init__(self, index: int) -> None:
         self.state = index  # machine m starts in table entry m
@@ -55,6 +55,7 @@ class Machine:
         self.match = 0
         self.in_b_half = 0
         self.edge_b = 0
+        self.guard_c = self.block_c = 0
         self.in_d_en = 0
         self.in_d = 0
 
@@ -92,6 +93,7 @@ class TableChip(Chip):
             m.poly, m.init, m.match = cfg.poly, cfg.init, cfg.match
             m.in_b_half, m.edge_b = cfg.in_b_half, cfg.edge_b
             m.in_d_en, m.in_d = cfg.in_d_en, cfg.in_d
+            m.guard_c = cfg.guard_c and cfg.in_d_en
         self.tcam = list(tcam[:E.MAX_TCAM])
         for addr, (a, b) in enumerate(words):
             self.ram_a[addr] = a
@@ -140,7 +142,7 @@ class TableChip(Chip):
         if c == 2:
             return b
         if c == 3:
-            return (pins >> m.inp[2]) & 1
+            return ((pins >> m.inp[2]) & 1) | m.block_c
         if c == 6:
             return 1 if m.K == 0 else 0
         if c == 7:
@@ -188,6 +190,11 @@ class TableChip(Chip):
                 d = S >> 7
             else:
                 d = S & 1
+            if m.guard_c:
+                if not (pins & (1 << m.in_d)):
+                    m.block_c = 1
+                elif pins & (1 << m.inp[2]):
+                    m.block_c = 0
             va = self._cond(m, ca, pins, a, b, d, imm) if ca else 0
             vb = self._cond(m, cb, pins, a, b, d, imm) if cb else 0
 

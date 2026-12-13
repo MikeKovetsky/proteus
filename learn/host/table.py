@@ -362,14 +362,14 @@ class Placement:
             out.append((a | first << 9 | second << 13, b))
         return out
 
-    def image(self, outs, ins, msb=1, in_d=None, tcam=None):
+    def image(self, outs, ins, msb=1, in_d=None, tcam=None, guard_c=False):
         in_d_en = 1 if in_d is not None else 0
         in_d_pin = (in_d & 7) if in_d is not None else 0
         head = [
             outs[0] | outs[1] << 3,
             outs[2] | outs[3] << 3,
             ins[0] | ins[1] << 3 | in_d_en << 6,
-            ins[2] | msb << 3 | in_d_pin << 4,
+            ins[2] | msb << 3 | in_d_pin << 4 | int(guard_c) << 7,
         ]
         if self.top > DEPTH:
             raise ValueError("%d entries do not fit in %d" % (self.top, DEPTH))

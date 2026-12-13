@@ -101,7 +101,7 @@ class Board:
         self.bus = bus
         self.lib = library()
         self.h = self.lib.brd_new(PULL[bus], seed)
-        self.lib.brd_rise(self.h, *RISE[bus])
+        self.set_rise(60000)
         self.raw = (C.c_uint64 * 8)()
         self.device = None
 
@@ -153,6 +153,13 @@ class Board:
         return (None if got < want else rx.raw[:want]), rx2.raw[:n2.value]
 
     # ---- the pins' side
+
+    def set_rise(self, clock_khz):
+        """Return the pull-up delay in whole clocks at this controller's time base."""
+        mask, at_60mhz = RISE[self.bus]
+        clocks = at_60mhz * clock_khz // 60000
+        self.lib.brd_rise(self.h, mask, clocks)
+        return clocks
 
     def far(self, mask, value):
         self.lib.brd_far(self.h, mask, value)

@@ -56,7 +56,7 @@ struct ProteusSim {
     uint8_t ext_kill = 1;
 
     // UART TX wire decoder (snooping P1 = TX_OUT on every clock)
-    enum RxState { U_IDLE, U_START, U_DATA, U_STOP };
+    enum RxState { U_IDLE, U_START, U_DATA, U_STOP, U_BREAK };
     RxState tx_dec_state = U_IDLE;
     int     tx_dec_cnt   = 0;
     int     tx_dec_bit   = 0;
@@ -142,11 +142,16 @@ struct ProteusSim {
                 if (--tx_dec_cnt == 0) {
                     if (tx == 1) {
                         tx_decoded_bytes.push_back(tx_dec_byte);
+                        tx_dec_state = U_IDLE;
                     } else {
                         tx_framing_abort = true;
+                        tx_dec_state = U_BREAK;
                     }
-                    tx_dec_state = U_IDLE;
                 }
+                break;
+            case U_BREAK:
+                // A sustained low is a single break, not repeated start bits.
+                if (tx) tx_dec_state = U_IDLE;
                 break;
         }
     }
@@ -342,6 +347,10 @@ int main(int argc, char **argv) {
             if (iss >> kill_mid_tx_clks) {
                 iss >> arm_trace;
             }
+            if (hex.size() != 8 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+                std::cout << R"({"ok":false,"error":"expected one four-byte request"})" << "\n" << std::flush;
+                continue;
+            }
             auto frame = hex_to_bytes(hex);
 
             // Reset TX decoder for this frame
@@ -363,22 +372,23 @@ int main(int argc, char **argv) {
             }
             uint64_t rx_end_clk = sim.clk_count;
 
-            // Let Proteus decide + forward (4 bytes * 10 bits * 20 clks = 800 clks + margin).
+            // Let Proteus decide + forward (5 bytes * 10 bits * 20 clks = 1000 clks + margin).
             // If kill_mid_tx_clks >= 0, yank physical P4 (KILL_N) low mid-transmission!
             uint64_t kill_assert_clk = 0;
             uint64_t tx_cut_clk = 0;
             if (kill_mid_tx_clks >= 0) {
                 // Wait for TX start bit to appear, then capture active TX bits right across the kill edge!
                 for (int w = 0; w < 400 && !sim.tx_saw_edge; w++) sim.tick(1);
-                int pre_trace = (kill_mid_tx_clks > 80) ? (kill_mid_tx_clks - 80) : 0;
-                int post_arm  = kill_mid_tx_clks - pre_trace;
-                if (pre_trace > 0) sim.tick(pre_trace);
-                if (arm_trace == 2) {
-                    // Start Port-3 hardware trace ~80 clocks BEFORE pulling kill-switch so the
-                    // waveform shows active TX bits, the exact P4 falling edge, and the instant cut!
+            }
+            if (kill_mid_tx_clks >= 0 && sim.tx_saw_edge) {
+                // Programming the trigger consumes clocks too. Measure the injection
+                // from the first TX edge, independent of whether tracing is enabled.
+                uint64_t deadline = sim.clk_count + kill_mid_tx_clks;
+                if (arm_trace == 2 && kill_mid_tx_clks >= 80) {
+                    sim.tick(kill_mid_tx_clks - 80);
                     sim.trace_start_now(0x1F);
                 }
-                if (post_arm > 0) sim.tick(post_arm);
+                if (sim.clk_count < deadline) sim.tick(int(deadline - sim.clk_count));
                 sim.ext_kill = 0;
                 kill_assert_clk = sim.clk_count;
                 // Watch P1 (TX) & P3 (ALERT_KILL) immediately after P4 falls
@@ -387,15 +397,10 @@ int main(int argc, char **argv) {
                     uint8_t eff = sim.effective_pins();
                     if (tx_cut_clk == 0 && ((eff >> 3) & 1)) {
                         tx_cut_clk = sim.clk_count;
-                        if (arm_trace == 2) {
-                            // Capture ~40 clocks after cut so Port-3 zoom frames the kill edge dead-center!
-                            sim.tick(40);
-                            break;
-                        }
                     }
                 }
             } else {
-                sim.tick(960);
+                sim.tick(1200);
             }
 
             // Read hardware audit bytes pushed to Host Channel 1
@@ -410,6 +415,8 @@ int main(int argc, char **argv) {
                 trace_evs = sim.trace_drain();
             }
 
+            // The empty trace port exposes a sticky discontinuity bit.
+            bool truncated = arm_trace && (sim.status() & 1);
             int64_t lat_clks = sim.tx_saw_edge ? (int64_t)(sim.tx_first_edge_clk - rx_end_clk) : -1;
             int64_t kill_resp_clks = (kill_assert_clk && tx_cut_clk) ? (int64_t)(tx_cut_clk - kill_assert_clk) : -1;
             uint8_t eff = sim.effective_pins();
@@ -424,6 +431,7 @@ int main(int argc, char **argv) {
                       << ",\"alert_rl\":" << (int)((eff >> 2) & 1)
                       << ",\"alert_kill\":" << (int)((eff >> 3) & 1)
                       << ",\"overflow\":" << ((sim.status() & ST_OVERFLOW) ? "true" : "false")
+                      << ",\"trace_truncated\":" << (truncated ? "true" : "false")
                       << ",\"trace\":[";
             for (size_t i = 0; i < trace_evs.size(); i++) {
                 if (i) std::cout << ",";

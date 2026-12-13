@@ -588,6 +588,32 @@ class Bug10Files(unittest.TestCase):
         self.assertIn("warning: m.lost (line 3) is never reached", done.stdout)
 
 
+class MachineInputMap(Refusals):
+    """Mapping a condition to a physical input affects all states in its machine."""
+
+    def test_rx3_and_late_fourth_input(self) -> None:
+        for step in ("wait rx3", "wait A & !rx3", "nop => !rx3: done", "X=1 when rx3"):
+            with self.subTest(step=step):
+                self.refused("in B=P2, C=P3\n" + step + "\nin D=P4\ndone: halt", 5, "rx3", "cond 12", step)
+
+    def test_rx3_in_expanded_guard(self) -> None:
+        self.refused("macro monitor(p)\nX=1 when !p\nend\nuse monitor(rx3)\nin B=P2, C=P3, D=P4\nhalt",
+                     7, "rx3", "cond 12", "X=1 when !rx3")
+
+    def test_fourth_input_only_changes_its_own_machine(self) -> None:
+        result = build("wait rx3\nS=pop3\nhalt\nmachine other\nin A=P1,B=P2,C=P3,D=P4\nwait D\nS=pop3\nhalt")
+        configs, _, _ = E.parse_image_v2(result.image)
+        self.assertEqual([cfg.in_d_en for cfg in configs], [0, 1])
+
+    def test_edge_b_requires_second_input_in_same_machine(self) -> None:
+        self.refused("edge_b\nwait edge\nhalt\nmachine other\nin A=P1, B=P2\nhalt", 4, "edge_b", "second")
+
+    def test_edge_b_can_precede_second_input(self) -> None:
+        early = build("in B=P1.half\nedge_b\nwait edge\nhalt")
+        late = build("edge_b\nwait edge\nin B=P1.half\nhalt")
+        self.assertEqual(early.image, late.image)
+
+
 class V2Features(unittest.TestCase):
     """v2 ISA: 4th input D, half-clock input B, edge_b, 16-rule TCAM, and 1-clock indexed dispatch."""
 

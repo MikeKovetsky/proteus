@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: © 2026 Mike Kovetsky
+     SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proteus · Adversarial Exchange</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: var(--foreground, light-dark(#1d2732,#edf2f9));
+  --sub: var(--muted-foreground,light-dark(#5b6775,#a0afbe));
+  --line: var(--border,light-dark(#d6dfe7,#35414e));
+  --fill: light-dark(#067a6b,#59dac4);
+  --cancel: light-dark(#325fc1,#90b4ff);
+  --bad: light-dark(#b03f1e,#ffa17c);
+  --paper: var(--card,light-dark(#f6f8fa,#1d232b));
+  --round: var(--radius,10px);
+  --mono: var(--font-mono,ui-monospace,monospace);
+}
+* {box-sizing:border-box}
+body {max-width:850px;margin:0 auto;color:var(--ink);font:14px/1.45 var(--font-sans,system-ui,sans-serif)}
+button,select,input {cursor:pointer;font:inherit;color:inherit;accent-color:var(--fill)}
+button,select {font-size:13px;border:1px solid var(--line);border-radius:calc(var(--round) * .7);background:var(--paper);min-height:34px;padding:5px 9px}
+button:hover,select:hover {border-color:var(--sub)}
+button:disabled {cursor:default;opacity:.5}
+input[type=checkbox] {margin:0;width:17px;height:17px}
+input[type=range] {width:100%;margin:0}
+header,.row,.check,.bar {display:flex;align-items:center;justify-content:space-between;gap:8px}
+header,.tag {font:600 11px/1.4 var(--mono);letter-spacing:.07em;color:var(--sub);text-transform:uppercase}
+header {flex-wrap:wrap;padding-block:6px 14px}
+.controls {display:grid;grid-template-columns:1fr 1.32fr auto;align-items:end;gap:12px}
+.controls label:not(.check) {display:grid;gap:4px}
+.controls select {min-width:0;width:100%}
+.check {justify-content:start;height:34px}
+.totals {display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0 9px}
+.totals div {display:grid;gap:2px}
+.totals div+div {border-left:1px solid var(--line);padding-left:16px}
+.totals strong {font:600 29px/1.25 var(--mono);letter-spacing:-.045em}
+#reason {margin:0 0 15px;min-height:21px}
+.panel {padding:16px;border:1px solid var(--line);border-radius:var(--round)}
+#when {font:600 13px var(--mono);color:var(--cancel);text-align:right}
+.bar {margin:8px 0 14px}
+.bar button {min-width:36px;padding:2px 6px;font:14px var(--mono)}
+.wave {display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:14px;align-items:center}
+.labels {font:12px/32px var(--mono);padding-bottom:20px}
+#match {color:var(--fill)}
+#cancel {color:var(--cancel)}
+svg {display:block;width:100%;height:96px}
+.axis {display:flex;justify-content:space-between;height:20px;color:var(--sub);font:11px/20px var(--mono)}
+small {color:var(--sub);font-size:12px}
+#summary {margin:15px 0 8px}
+.map {display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 9px;align-items:center;color:var(--sub);font-size:12px}
+.strip {display:flex;gap:2px}
+.strip button {border:0;border-radius:2px;min-height:17px;min-width:0;padding:0;flex:1;background:var(--fill);opacity:.42}
+.strip .wrong {background:var(--bad);opacity:.87}
+.strip button:hover,.strip button[aria-pressed=true] {outline:2px solid var(--ink);outline-offset:1px;opacity:1;z-index:1}
+.key {display:flex;justify-content:space-between;font:11px var(--mono)}
+#legend {display:flex;gap:14px;align-items:center}
+#legend span::before {content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--fill);opacity:.55}
+#legend span+span::before {background:var(--bad);opacity:.87}
+table {border-collapse:collapse;width:100%;font-size:13px;text-align:left}
+th {font-size:12px;font-weight:500;color:var(--sub)}
+td,th {border-bottom:1px solid var(--line);padding:6px 0}
+td:not(:nth-child(2)),code {font:12px var(--mono);font-variant-numeric:tabular-nums}
+td:last-child,th:last-child {text-align:right}
+#wire {margin-top:18px}
+#wire + small {display:block;margin-top:6px}
+details {margin:14px 0 4px;font-size:13px}
+summary {cursor:pointer;font-weight:550}
+@media(max-width:510px) {
+ .controls {grid-template-columns:1fr 1.2fr;gap:6px}
+ .check {grid-column:span 2;height:24px}
+ .totals strong {font-size:23px}
+ .totals div+div {padding-left:10px}
+ .tag,header {font-size:10px}
+ .panel {padding:12px}
+ .labels {font-size:11px}
+ .wave {column-gap:6px}
+ .strip {gap:1px}
+ .axis span:nth-child(even) {visibility:hidden}
+ .row {flex-wrap:wrap}
+ #summary {font-size:12px}
+ th,td:not(:nth-child(2)) {font-size:11px}
+}
+</style>
+<main>
+<header><span>Proteus / Exchange replay</span><span id="meta"></span></header>
+<div class="controls">
+  <label>Tie priority<select id="policy"><option value="fill">Fill first</option><option value="cancel">Cancel first</option></select></label>
+  <label>Gateway<select id="client"><option value="sequence">Sequence only</option><option value="duplicate">No deduplication</option><option value="correct">Reference</option></select></label>
+  <label class="check"><input id="again" type="checkbox">Replay event #4</label>
+</div>
+<div aria-live="polite">
+  <div class="totals">
+    <div><span class="tag">Venue shares</span><strong id="venue"></strong></div>
+    <div><span class="tag">Client shares</span><strong id="ledger"></strong></div>
+    <div><span class="tag">Error</span><strong id="delta"></strong></div>
+  </div>
+  <p id="reason"></p>
+</div>
+<section class="panel" aria-label="Race timing">
+  <div class="row"><label for="offset">Cancel relative to match</label><output id="when" for="offset"></output></div>
+  <div class="bar">
+    <button id="prev" aria-label="Cancel one clock earlier">−</button>
+    <input id="offset" type="range" value="0" min="-16" max="16" step="1">
+    <button id="next" aria-label="Cancel one clock later">+</button>
+    <button id="tie">Tie</button>
+  </div>
+  <div class="wave">
+    <div class="labels"><div id="match"></div><div id="cancel"></div><div id="out"></div></div>
+    <div>
+      <svg viewBox="0 0 400 96" preserveAspectRatio="none" role="img" id="waveform"></svg>
+      <div class="axis"><span>12</span><span>20</span><span>28</span><span>36</span><span>44</span><span>52</span></div>
+    </div>
+  </div>
+  <small id="timing"></small>
+</section>
+<div class="row" id="summary"><span id="count"></span><button id="find">Show smallest failure</button></div>
+<div class="map">
+  <span>Once</span><div id="single" class="strip" role="group" aria-label="Send event four once"></div>
+  <span>Replay #4</span><div id="repeat" class="strip" role="group" aria-label="Repeat event four"></div>
+  <span></span><div class="key"><span>−16</span><span>tie</span><span>+16</span></div>
+</div>
+<small id="legend"><span>Matched</span><span>Position error</span></small>
+<table id="wire">
+  <thead><tr><th>Seq</th><th>Wire event</th><th>Qty</th><th>UART bytes</th><th>Clock</th></tr></thead>
+  <tbody id="frames"></tbody>
+</table>
+<small id="caption"></small>
+<details id="exposure" hidden>
+  <summary>What happens with two pending buys?</summary>
+  <p id="risk"></p>
+</details>
+</main>
+<script id="capture" type="application/json">__CAPTURE__</script>
+<script>
+const $ = id => document.getElementById(id);
+const data = JSON.parse($('capture').textContent);
+const signed = n => n > 0 ? '+'+n : String(n).replace('-','−');
+const sessions = Object.values(data.profiles).reduce((n,p)=>n+p.cases.length,0);
+$('meta').textContent = 'RTL · '+ data.clock_hz/1e6 +' MHz · '+sessions+' races';
+$('offset').min = -data.radius;
+$('offset').max = data.radius;
+if (data.qubx) $('client').add(new Option('Qubx '+data.qubx, 'qubx'));
+if (data.exposure) {
+  $('exposure').hidden = false;
+  $('risk').textContent = data.exposure.summary;
+}
+
+// Buttons select a recorded case, just like the fine-grained slider.
+for (const c of data.profiles.fill.cases) {
+  const cell=document.createElement('button');
+  cell.onclick=()=>{ $('again').checked=c.replay; move(c.offset); };
+  cell.onkeydown=e=>{
+    const row=c.replay?'single':'repeat';
+    const target={ArrowLeft:cell.previousElementSibling,ArrowRight:cell.nextElementSibling,
+      ArrowUp:c.replay && $(row).children[c.offset+data.radius],
+      ArrowDown:!c.replay && $(row).children[c.offset+data.radius]}[e.key];
+    if(target) {e.preventDefault(); target.click(); target.focus();}
+  };
+  $(c.replay?'repeat':'single').appendChild(cell);
+}
+
+function grid(profile,client,current) {
+  for(const c of profile.cases) {
+    const cell=$(c.replay?'repeat':'single').children[c.offset+data.radius];
+    const diff=c.positions[client]-c.expected;
+    cell.className=diff?'wrong':'';
+    cell.tabIndex=current===c?0:-1;
+    cell.setAttribute('aria-pressed',String(current===c));
+    cell.title='Offset '+signed(c.offset)+(c.replay?', replay':', once')+' · '+(diff?signed(diff)+' shares':'matched');
+    cell.setAttribute('aria-label',cell.title);
+  }
+}
+
+function plot(c) {
+  const result = c.winner==='fill' ? 'Filled' : 'Canceled';
+  const rows = [[1,'match','Match',c.match,'var(--fill)'],[2,'cancel','Cancel',c.cancel,'var(--cancel)'],
+                [c.winner==='fill'?8:16,'out',result,c.decision,'var(--ink)']];
+  const x = tick => (tick-12)*10;
+  let svg = '';
+  for (let t=12;t<=52;t++)
+    svg += '<path d="M'+x(t)+' 0v96" stroke="var(--line)" opacity="'+((t-12)%8===0?1:.32)+'"/>';
+  svg += '<rect x="'+x(Math.min(c.match,c.cancel))+'" y="0" width="40" height="96" fill="var(--sub)" opacity=".1"/>';
+  const labels = [];
+  rows.forEach(([mask,id,name,tick,color],i)=>{
+    labels.push(name+' '+signed(tick));
+    $(id).textContent = labels[i];
+    const y = high => 32*i+(high?7:25);
+    let path = 'M0 '+y(false), level = 0;
+    for (const [t,line] of c.pins) {
+      if (t<12 || t>52 || (line&mask)===level) continue;
+      level = line&mask;
+      path += 'H'+x(t)+'V'+y(level);
+    }
+    svg += '<path d="'+path+'H400" stroke="'+color+'" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+  });
+  $('waveform').setAttribute('aria-label',labels.join(', ')+' clocks after ARMED');
+  $('waveform').innerHTML = svg;
+  $('timing').textContent = 'Clocks after ARMED. Shading covers the '+(c.decision-Math.min(c.match,c.cancel))+' clocks from first request to verdict.';
+}
+
+function draw() {
+  const p=data.profiles[$('policy').value], client=$('client').value, result=p.results[client];
+  const t=Number($('offset').value), replay=$('again').checked;
+  const c=p.cases.find(s=>s.offset===t && s.replay===replay);
+  const actual=c.positions[client], error=actual-c.expected;
+  $('venue').textContent=c.expected;
+  $('ledger').textContent=actual;
+  $('delta').textContent=signed(error);
+  $('delta').style.color=error?'var(--bad)':'var(--fill)';
+  $('reason').textContent = error<0 ? 'The gateway mistook fill #4 for confirmation of its pending cancel.' :
+      error>0 ? 'The gateway counted the same execution twice when #4 arrived again.' :
+      c.winner==='cancel' ? 'The order was canceled. Neither ledger booked a fill.' :
+      replay ? 'Same order and sequence number. The gateway booked the fill once.' :
+               'The fill stands. Event #5 rejects the late cancel.';
+  $('when').textContent = !t ? 'Same clock' : Math.abs(t)+' clock'+(Math.abs(t)===1?'':'s')+(t<0?' early':' late')+' · '+(Math.abs(t)*1e9/data.clock_hz).toFixed(1)+' ns';
+  $('prev').disabled=t===-data.radius;
+  $('next').disabled=t===data.radius;
+  $('count').textContent=result.failures+' of '+result.trials+' races diverged with these rules';
+  $('find').disabled=!result.witness;
+  $('find').textContent=result.witness ? 'Show smallest failure' : 'All matched';
+  plot(c);
+  grid(p,client,c);
+  const labels = {65:'Accepted',69:'Filled',73:'Cancel rejected',67:'Canceled'};
+  $('frames').replaceChildren();
+  c.frames.forEach((hex,i)=>{
+    const octets=hex.match(/../g), [seq,kind,id,qty]=octets.map(v=>parseInt(v,16));
+    const row=$('frames').insertRow();
+    for(const field of ['#'+seq, labels[kind]+(c.frames.indexOf(hex)!==i?' ↻':''),qty,octets.join(' '),signed(c.starts[4*i])])
+      row.insertCell().textContent=field;
+  });
+  $('caption').textContent='Order '+parseInt(c.frames[0].slice(4,6),16)+' · First start bit relative to ARMED · SRAM row '+data.tie_row+' sets tie priority.';
+}
+for (const id of ['policy','client','again','offset']) $(id).oninput=draw;
+function move(n) { $('offset').value=n; draw(); }
+$('prev').onclick=()=>move(Number($('offset').value)-1);
+$('next').onclick=()=>move(Number($('offset').value)+1);
+$('tie').onclick=()=>move(0);
+$('find').onclick=()=>{
+  const w=data.profiles[$('policy').value].results[$('client').value].witness;
+  $('again').checked=w.replay;
+  move(w.offset);
+};
+draw();
+</script>
+</html>

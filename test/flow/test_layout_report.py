@@ -224,13 +224,25 @@ class Report(unittest.TestCase):
         self.assertIn("FAIL: no route__drc_errors figure", text)
         self.assertNotIn("PASS", text)
 
-    def test_infinite_slack_prints(self):
+    def test_invalid_slack_prints_and_fails_even_when_violation_counts_are_zero(self):
+        for corner in CORNERS:
+            for check in ("setup", "hold"):
+                for value in (-0.012, -0.000001, float("inf"), float("-inf"), float("nan")):
+                    with self.subTest(corner=corner, check=check, value=value):
+                        metrics = clean_metrics()
+                        metrics["timing__%s__ws__corner:%s" % (check, corner)] = value
+                        self.layout(metrics)
+                        text, status = self.result()
+                        self.assertEqual(status, 1, text)
+                        self.assertIn("FAIL: %s: invalid %s WS ns (%s)" % (corner, check, value), text)
+
+    def test_zero_slack_is_valid(self):
         metrics = clean_metrics()
-        metrics["timing__hold__ws__corner:" + SLOW] = float("inf")
+        for key in metrics:
+            if "__ws__" in key:
+                metrics[key] = 0.0
         self.layout(metrics)
-        text, status = self.result()
-        self.assertEqual(status, 0, text)
-        self.assertIn("inf", text)
+        self.assertEqual(self.result()[1], 0)
 
     def test_a_corner_it_does_not_know_is_gated_too(self):
         metrics = clean_metrics()

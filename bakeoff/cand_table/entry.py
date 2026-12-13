@@ -124,6 +124,7 @@ class MachineConfig:
         self.in_b_half = 0                  # head[0] bit 6: sample input B from falling-edge (8.33 ns earlier) copy
         self.edge_b = 0                     # head[0] bit 7: `edge` watches input B as well as input A
         self.in_d_en = 0                    # head[2] bit 6: cond 12 selects 4th input D instead of rx3
+        self.guard_c = 0                    # head[3] bit 7: inhibit active-low C on D reset
         self.in_d = 0                       # head[3] bits 6:4: 4th input D -> pin
 
     def to_bytes(self) -> bytes:
@@ -132,7 +133,7 @@ class MachineConfig:
             (o[0] & 7) | (o[1] & 7) << 3 | (self.in_b_half & 1) << 6 | (self.edge_b & 1) << 7,
             (o[2] & 7) | (o[3] & 7) << 3,
             (i[0] & 7) | (i[1] & 7) << 3 | (self.in_d_en & 1) << 6,
-            (i[2] & 7) | (self.msb & 1) << 3 | (self.in_d & 7) << 4,
+            (i[2] & 7) | (self.msb & 1) << 3 | (self.in_d & 7) << 4 | (self.guard_c & 1) << 7,
         ])
         return (head + self.poly.to_bytes(4, "little") + self.init.to_bytes(4, "little")
                 + self.match.to_bytes(4, "little"))
@@ -147,6 +148,7 @@ class MachineConfig:
         cfg.in_d_en = (raw[2] >> 6) & 1
         cfg.msb = (raw[3] >> 3) & 1
         cfg.in_d = (raw[3] >> 4) & 7
+        cfg.guard_c = (raw[3] >> 7) & 1
         cfg.poly = int.from_bytes(raw[4:8], "little")
         cfg.init = int.from_bytes(raw[8:12], "little")
         cfg.match = int.from_bytes(raw[12:16], "little")

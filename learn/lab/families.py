@@ -32,7 +32,9 @@ from pathlib import Path
 
 from . import board, devices, jail, judge
 
+# Preserve the published device seeds. Only the archive source may change.
 FREEZE = "a0acf17d6af17cb9a0ed1e4de08bd01d13a6204b"
+ARCHIVE_REF = "be3896e4ab90dec337a7c5183378381218901c99"
 COUNT = 16  # devices in each family
 ROOT = Path(__file__).resolve().parents[2]
 FROZEN = ("learn/host", "learn/programs")
@@ -431,7 +433,7 @@ def which(root=ROOT):
 
 def first_host(into):
     """The first freeze's host, out of git into the folder `into`, checked against its digest. Its learn/host."""
-    archive = subprocess.run(["git", "-C", str(ROOT), "archive", FREEZE] + list(FROZEN), check=True,
+    archive = subprocess.run(["git", "-C", str(ROOT), "archive", ARCHIVE_REF] + list(FROZEN), check=True,
                              stdout=subprocess.PIPE).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         try:

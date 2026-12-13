@@ -1,126 +1,71 @@
-# AGENTS.md — Proteus (RTL v2)
+# Proteus · Project guide for agents
 
-## The Pitch
+Read [CLAUDE.md](CLAUDE.md) first. Its [current checklist](CLAUDE.md#local-recheck-on-2026-12-12)
+separates today’s evidence from the dated development record. The
+[operating rules](#agent-operating-rules) below apply throughout this repository.
 
-**Learn it, become it — a 60 MHz silicon protocol chameleon in 28.8% of 1 mm².**
+## What makes the project distinctive
 
-Named after the Greek shapeshifting sea-god who only reveals the truth when held and questioned,
-`proteus` (`tt_um_mikekovetsky_proteus`) is a Tiny Tapeout IHP 130 nm CMOS5L (`8×4` tile) entry for
-Jane Street's [Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
-Instead of putting another small CPU or bit-banged PIO on silicon, `proteus` is a **single-cycle,
-SRAM-backed state-table protocol engine** co-designed for two things:
+Proteus (`tt_um_mikekovetsky_proteus`) is an 8×4-tile IHP 130 nm entry for
+[Jane Street’s Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
+The host infers behavior from digital transactions and writes a state
+table. Once loaded, the chip responds autonomously. A controller swap
+tests whether the learned behavior survives compilation and pin timing.
 
-1. **Deterministic wire-speed protocol emulation** — up to 4 time-sliced state machines sharing two hard
-   `512×32` IHP SRAMs (`512 × 64-bit` entries), executing bit shifts, pin ops, timers, LFSR/CRC steps,
-   16-rule masked TCAM byte classification, and multi-way branches in **one 16.6 ns clock** with zero
-   branch-mispredict jitter.
-2. **Silicon-accelerated reverse engineering ("Learn it, become it")** — attach an undocumented SPI or I2C
-   black-box IC to the pins; the chip runs high-speed probe tables, the host infers the device's exact
-   minimal automaton (including undocumented commands, hidden registers, hidden secondary I2C addresses,
-   and multi-step unlock sequences), compiles a standalone **RTL v2 TCAM + hardware `nRESET`** table,
-   loads it back into the chip, and turns the chip into a **drop-in, wire-speed hardware clone** serving
-   SPI at **5–6 MHz** and I2C at **400 kHz**.
-
-The entire RTL v2 chip — including both 512×32 SRAMs, the 16-rule masked TCAM, dual-edge 8.33 ns input
-samplers, 4th-input muxing, and a 32-entry hardware pin-change trace buffer — closes full post-PnR
-sign-off at **60 MHz** in **28.8% effective utilization** with **+3.55 ns slow-corner setup slack**,
-**0 slew/cap/setup/hold/DRC/LVS/antenna violations**, a clean Tiny Tapeout KLayout precheck, and
-**130/130 gate-level tests passing** on the routed IHP 130 nm netlist.
-
----
-
-## Key Selling Points & Architecture Features
-
-### 1. Hardware Architecture (RTL v2, 100% backward-compatible with v1 images)
-- **Single-cycle SRAM state-table core (`src/proteus_core.v`, `src/proteus_table.v`):**
-  512 × 64-bit table entries stored in two hard `RM_IHPSG13_1P_512x32_c2_bm_bist` macros. Each clock
-  executes pin output ops (low/high/release/data/negated-data/toggle/open-drain), serial shift, 16-bit
-  timer, 16-bit counter `N`, 4-bit counters `K`/`J`, 32-bit programmable LFSR/CRC, FIFO push/pop, call/return,
-  and 2- or 4-way conditional next-state lookup in one cycle. Up to 4 independent machines time-slice the
-  shared datapath (1 machine @ 60 MHz, 2 @ 30 MHz, 4 @ 15 MHz).
-- **1-clock indexed dispatch & shared 16-rule masked Byte-Class TCAM (`gate == 3`):**
-  Matches byte register `S` against 16 priority-encoded `(val, mask, class)` rules in parallel with the
-  SRAM read, then jumps directly into a 4-, 8-, or 16-entry aligned table (`tcam4`, `tcam8`, `tcam16`) or
-  slices `S` directly (`S[7:4]`, `S[3:0]`, `S[n+1:n]`) in **1 clock** — eliminating multi-clock compare
-  chains and decision trees on command opcodes and bit-fields.
-- **8.33 ns dual-edge input sampling (`in_b_half` / `P2.half` + `edge_b`):**
-  A 3-stage dual-edge input synchronizer (`src/project.v`) captures `pins_half` on `negedge clk` (8.33 ns
-  ahead of `posedge clk`), doubling effective edge resolution to **120 MHz** on a 60 MHz clock. Powers an
-  on-chip 3-point deadband DPLL for 10BASE-T Ethernet receive.
-- **4th per-machine input pin (`in_d`):**
-  Reclaims condition 12 (`rx3`) as a 4th physical input pin when `in_d_en = 1`, enabling SPI targets
-  (`SCK`, `MOSI`, `CS`) to monitor hardware `nRESET` on `P4` directly in silicon.
-- **32-entry Port-3 hardware pin-change trace buffer (`src/proteus_trace.v`):**
-  Passive on-chip logic analyzer active whenever `running == 1`. Records `{delta[7:0], pins[7:0]}` on any
-  masked pin transition (with `0xFF` cycle-delta heartbeats, programmable pin mask, and arm-on-trigger)
-  for exact cycle-accurate protocol observation through Host Port 3.
-- **Host-read strobe guard (`src/project.v`):**
-  Stray `rd_strobe` edges while `HAS_BYTE == 0` are ignored so host software can never desynchronize the
-  nibble link.
-- **All-async-reset flip-flops (R4):**
-  Every one of the 2,105 synthesized flip-flops resets asynchronously via `rst_n` (verified by
-  `test/synth/generic.ys`), with zero reliance on power-up values.
-
-### 2. Flagship Novelty: "Learn it, become it" (`learn/`)
-- **Active black-box protocol learning through the real chip pins:**
-  The host drives the chip strictly over the Tiny Tapeout nibble link (`learn/lab/jail.py` enforces
-  isolation — zero access to device internals, verified by `test_isolation.py`).
-- **Discovers undocumented behavior:**
-  Finds hidden SPI test modes, hidden key commands, hidden I2C registers, hidden secondary I2C addresses,
-  and multi-step unlock sequences, and emits a readable datasheet-like account (`learn/host/account.py`)
-  plus explicit soundness/warning guarantees.
-- **Wire-speed drop-in cloning with RTL v2:**
-  `learn/host/clone_spi.py` uses 8-bit priority hypercube compression to synthesize 1-clock TCAM dispatch
-  tables plus a shared `wait_cs` subroutine monitoring `nRESET` on `P4`. The learned SPI Flash clone serves
-  at **5 MHz and 6 MHz** (up from the v1 compare-tree bottleneck), honors hardware `nRESET` from every
-  state, and passes **two-chip Icarus replacement** (`learn/lab/replace.py`: unmodified shipped controller
-  talking to the real device vs. swapped-in cloned chip, plus negative controls).
-- **MicroPython-compatible host (`learn/host/`):**
-  Pure standard-subset Python with zero external imports, designed to run on the Tiny Tapeout demo board's
-  RP2350 microcontroller.
-
-### 3. Protocol Coverage (All 5 Prior Gaps Closed)
-- **Core protocols:**
-  - **UART:** 9600, 115200, 921600, and 3,000,000 baud (TX & RX), plus worked 8E1 example (`docs/examples/`).
-  - **SPI:** Controller modes 0, 1, 2, 3; Target mode 0 (and learned 5–6 MHz v2 TCAM targets with `nRESET`).
-  - **I2C:** 100 kHz & 400 kHz open-drain controller (write, repeated-START write-then-read, NACK/stuck-bus
-    detection, and v2 **plain read** via `addr | 0x80`), plus learned 400 kHz open-drain targets with `nRESET`.
-- **Stretch protocols (line coding, CRC, and clock recovery on chip):**
-  - **10BASE-T Ethernet TX (`eth10_tx.fsm`):** On-chip Manchester encoding, CRC-32, and **16.0 ms idle Normal
-    Link Pulses** (`gap_eth10_link_pulses` closed).
-  - **10BASE-T Ethernet RX (`eth10_rx.fsm`):** On-chip Manchester decoding, CRC-32 check, and an **8.33 ns
-    3-point deadband DPLL** passing IEEE 802.3 **±13.5 ns jitter + ±400 ppm drift** (`gap_eth10_rx_jitter`
-    closed).
-  - **USB 1.1 Low-Speed TX & RX (`usb_ls_tx.fsm`, `usb_ls_rx.fsm`):** On-chip NRZI coding, bit-stuffing /
-    unstuffing, CRC-5/CRC-16, and **1-byte ACK/NAK/STALL handshakes** (via `S[1:0]` dispatch on TX and TCAM
-    on RX).
-- **Additional protocols:** 1-Wire (`onewire.fsm`), PS/2 RX (`ps2_rx.fsm`), WS2812B LED TX (`ws2812_tx.fsm`).
-
----
-
-## Verified Evidence (Exact Measured Numbers)
-
-All results below are measured on `rtl-v2` (commit `78be664`, merged to `main`):
-
-| Verification Layer | Result | Source / Run |
+| Demonstration | What to verify | Guide |
 |---|---|---|
-| **IHP 130 nm GDS + Layout Report** | **PASS** — 28.8% util, 0 DRC, 0 LVS, 0 antenna, 0 slew/cap/setup/hold vios in all 3 corners; **+3.5512 ns** slow setup WS, **+0.0997 ns** fast hold WS at 60 MHz | GitHub run [45097155765](https://github.com/MikeKovetsky/proteus/actions/runs/45097155765) (`gds`) |
-| **Tiny Tapeout KLayout Precheck** | **PASS** — `Precheck passed for tt_um_mikekovetsky_proteus.gds!` | GitHub run [45097155765](https://github.com/MikeKovetsky/proteus/actions/runs/45097155765) (`precheck`) |
-| **Gate-Level Simulation (routed netlist)** | **130 / 130 PASS** (`FAIL=0, SKIP=0`) | GitHub run [45097155765](https://github.com/MikeKovetsky/proteus/actions/runs/45097155765) (`gl_test`) |
-| **Independent 3rd-Party Protocol Oracles** | **6 / 6 PASS** against unmodified `cocotbext-uart` (0.1.4), `cocotbext-i2c` (0.1.2), `cocotbext-spi` (0.6.2) (UART 115.2k/921.6k, I2C 400k/100k/plain-read/NACK, SPI modes 0–3, 5 MHz v2 TCAM SPI target) | `test/oracle/` & GitHub run [45097155470](https://github.com/MikeKovetsky/proteus/actions/runs/45097155470) |
-| **Learn-it, Become-it Suite (`test/learn`)** | **82 / 82 PASS** (Flash 5 MHz & 6 MHz TCAM + `P4` `nRESET`, 2-chip Icarus replacement, 12 negative controls, jail isolation, MicroPython syntax) | Local `LEARN_JOBS=2 make -C test/learn` |
-| **Golden-Model Lockstep & Mutants** | **323 / 323 traces** (3,050,238 clocks) match; **21 / 21** RTL mutants killed | `make -C test mutants` & GitHub run [45097155470](https://github.com/MikeKovetsky/proteus/actions/runs/45097155470) |
-| **Compiler, Bake-off & Flow Suites** | **68 / 68** compiler tests, **14 / 14** bake-off benches, **50 / 50** flow tests, **0** Verilator lint warnings | `test_compiler`, `bakeoff.run`, `test/flow`, `make -C test lint` |
+| Blind SPI replacement | A hidden sequence unlocks a one-shot read. The unchanged controller matches 3,606 transactions at 6 MHz and catches a corrupted image. | [Blind swap](examples/blind_swap/) |
+| Learned trading venue | A 16-state model compiles to 261 rows. The original and clone agree on 12,890 UART events. Short histories expose four planted accounting faults. | [Mystery Exchange](examples/mystery_exchange/) |
+| One-clock race | One SRAM row changes tie priority while strict arrival orders keep identical traces. | [Adversarial Exchange](examples/adversarial_exchange/) |
+| Order authorization | The receiver holds an order until a fifth commit byte. Tests sweep 1,024 TX kill offsets, rearm during RX and check commits across refill boundaries. | [Qubx gate](examples/qubx_risk_gate/) |
 
-### Honest Limits (Keep Claims Grounded)
-- **Simulation & post-PnR sign-off only so far:** No program has been run on physical FPGA or fabricated
-  silicon yet.
-- **Max-fanout warnings remain:** 150 CTS/fanout warnings (`clkbuf_leaf_*` fanout 15–17 vs. limit 8) remain
-  in OpenSTA; they do not fail timing, slew, cap, DRC, LVS, or precheck.
-- **Submission items still open before 2027-01-18:** Finalize `WRITEUP.md`, update `docs/architecture.md` /
-  `docs/isa.md` / `docs/programming.md` with RTL v2 features, and submit via the competition form once posted.
+The [offline captures](docs/replays/) are public simulations. New secrets
+exercise new values in a defined family. Both fixtures were built in this
+project. An independently chosen protocol and a physical swap remain open.
 
----
+## Implementation map
+
+* [Architecture](docs/architecture.md) and [core](src/proteus_core.v).
+  Two synchronous 512×32 IHP memories deliver one row per clock. Up to four
+  machines share 60 million turns per second. The shared datapath operates
+  on pins, shifts bits, updates counters and steps a programmable LFSR.
+* [ISA](docs/isa.md) and [compiler](bakeoff/cand_table/compiler.py).
+  Ordinary decisions use up to two flags. Indexed states use a byte slice or
+  a shared 16-rule masked classifier. A fourth input replaces `rx3`.
+  `guard_c` lets a selected SPI clone detect reset when SCK stops.
+* [Host link](docs/info.md) and [top level](src/project.v).
+  The nibble interface loads images and exchanges data. Port 3 exposes a
+  32-event recorder with a truncation flag. The alternate input phase gives
+  samples 8.33 ns apart at 60 MHz.
+* [Learning lab](learn/). Keep the host’s probe interface isolated from
+  fixtures and expected answers. The general classification tree and
+  faster SPI read-window profile have different assumptions. The 160
+  previously generated cases are development data.
+* [Program library](bakeoff/cand_table/programs/) and [tutorial](docs/programming.md).
+  UART, SPI, I²C, 1-Wire, PS/2, WS2812B, low-speed USB and 10BASE-T use
+  the same instruction format. USB covers data CRC-16 and handshakes.
+  The Ethernet timing sweep covers specified digital waveforms.
+
+## Which numbers belong to which revision?
+
+The [verification table](WRITEUP.md#4-verification) is generated from
+[the snapshot](docs/verification.json). `python3 test/evidence.py --check`
+checks the RTL fingerprint and rendering. The [test guide](test/) explains
+how to rerun the suites, including the historical I²C conflict.
+
+* The revised core adds selected SPI reset, trace truncation and live mask changes.
+  It has 2,114 asynchronous reset connections. Both RTL simulators and the
+  mapped pre-layout IHP netlist passed 130 pin tests each.
+* [Routed revision 2cae77c](https://github.com/MikeKovetsky/proteus/actions/runs/45129121090)
+  passed precheck and 130 routed functional tests. It reported 28.8%
+  effective utilization **within** the 8×4 allocation, +3.5512 ns slow
+  setup slack, +0.0997 ns fast hold slack and 150 maximum-fanout warnings
+  per corner at 60 MHz.
+* Use the [main-branch GDS run](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
+  for layout, precheck and routed simulation of the commit under review.
+  The [FPGA build](fpga/tang_nano_9k/WIRING.md) targets
+  27 MHz. No physical FPGA, fabricated chip or live trading account has
+  been used for these results.
 
 ## Agent Operating Rules
 

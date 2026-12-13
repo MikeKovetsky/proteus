@@ -1,14 +1,28 @@
-# cand_pio: PIO-style state machines with a metronome
+# PIO-style machine · Put the deadline on the instruction
 
-All 14 scenarios pass (`python3 -m bakeoff.run --candidate cand_pio`). The chip is four small state machines in
-the spirit of the RP2040 PIO, 1,134 flops and two 512×32 program memories. Nothing fails; the limits are listed
-at the end. `python3 -m bakeoff.cand_pio.checks` holds the claims below about receive sweeps, concurrency, clock
-limits, the assembler and the budget to the code, and exits 1 if one does not hold.
+A transmitter must sometimes insert a stuffed bit or fetch the next byte.
+Those paths take different numbers of instructions. Here an instruction
+marked `@tick` waits for the fractional timer. The rest of the code executes
+at the machine’s full rate. If every path reaches the wait in time, the
+wire transitions stay on the intended grid.
 
-The one idea that is not in a PIO: the clock divider does not slow the machine down. It is a metronome. Every
-instruction runs at the full clock, and any instruction can carry `@tick`, which holds it until the machine's
-timer ticks. Line changes are pinned to ticks, so the code between two ticks can take any path (bit stuffing, a
-byte boundary, loading a CRC) and the edges still land on the grid.
+This [bake-off candidate](../) is a Python cycle model. Run from the
+repository root with Python 3.9 or later.
+
+```sh
+python3 -m bakeoff.run --candidate cand_pio --strict
+python3 -m bakeoff.cand_pio.checks
+```
+
+The [assembler](asm.py) and [simulator](chip.py) pass all 14 common
+scenarios. The [additional checks](checks.py) exercise phase sweeps,
+concurrency, timing assumptions and the budget. The 1,134-flop budget is
+an estimate. Only the [selected table design](../../docs/architecture.md)
+went through synthesis and physical design.
+
+The [Ethernet transmitter](programs/eth10_tx.pio) makes the tradeoff concrete. Six
+instructions fit in a bit cell and the longest path needs all six.
+See [timing limits](#timing-limits) before changing that loop.
 
 ## The machine
 
@@ -54,7 +68,7 @@ Directives: `.sm n`, `.tick period`, `.shift in=left|right out=left|right`, `.au
 `python3 -m bakeoff.cand_pio.asm programs/usb_ls_tx.pio` prints a listing. The image is the configuration
 writes (5 bytes each) followed by the words of memory A and B, as the loader would write them after reset.
 
-## How it keeps the honesty rules
+## How the model accounts for latency and resources
 
 1. **Synchronous memory.** The simulator keeps each memory's latched address and executes only the word read
    from it (`rd_addr` in [chip.py](chip.py)). A machine alone on its memory puts its *next* address on the
@@ -72,7 +86,7 @@ writes (5 bytes each) followed by the words of memory A and B, as the loader wou
 4. **No protocol names.** The helpers are the timer, the CRC unit, the internal pins, `waitt`, `toggle` and
    `call`. Each is used by at least two scenarios.
 
-## Budget
+## Estimated hardware budget
 
 | Per machine | Flops | Shared | Flops |
 |---|---|---|---|
@@ -101,7 +115,7 @@ writes (5 bytes each) followed by the words of memory A and B, as the loader wou
 4. `python3 -m bakeoff.cand_pio.checks` shows both: every program re-run with a second machine enabled on its
    memory, and four machines at once (a 115200 baud loop on memory A, a 3 Mbaud loop on memory B).
 
-## Pins on Tiny Tapeout
+## Proposed Tiny Tapeout pin map
 
 1. `uio[7:0]` are P0–P7, the eight protocol pads.
 2. `ui[3:0]` carry a nibble from the host, `ui[4]` picks channel 0 or 3, and `ui[5]` is a strobe that toggles
@@ -114,7 +128,7 @@ writes (5 bytes each) followed by the words of memory A and B, as the loader wou
    when the last word is in. A deselected chip is reloaded the same way.
 6. The link is a proposal. The harness models the FIFOs directly, and the 100 flops for it are an estimate.
 
-## What it does that a plain PIO cannot
+## Extensions to the PIO programming model
 
 1. **`@tick`.** In a PIO the divider slows every instruction, so timing resolution and reaction time trade
    off, and every path through a loop has to be padded to the same length. Here `usb_ls_tx` takes four
@@ -148,9 +162,9 @@ It gives up, against the RP2040: 32-bit X, Y and ISR, `wrap`, `out exec`, bit re
 | `eth10_tx` | 44 | 206 | Six clocks per bit; the path past a byte's last bit runs an instruction in all six. |
 | `eth10_rx` | 36 | 169 | Waits for each mid-bit edge; the bit is read one clock later. |
 
-## Failing scenarios
+## Timing limits
 
-None. These are the limits behind the passes:
+The fourteen passes depend on the following constraints.
 
 1. **Ethernet has no slack.** A bit is six clocks and both loops use all six, so the machine must be alone on
    its memory, and the transmit loop is written four times (1 or 0, data or FCS) to make every path fit.

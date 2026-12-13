@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """python3 -m learn: learn it, become it.
 
+  python3 -m learn.challenge   a fresh private SPI device, frozen image and offline pin replay
+  python3 -m learn swap        one simulated flash, a controller swap and negative controls
   python3 -m learn             the demonstration and the negative controls, in a few minutes, and an account
                                of each device learned, written for a person (--dot DIR: also as Graphviz graphs)
   python3 -m learn evaluate    the 160 devices seeded from the first freeze, every failure counted: the first
@@ -99,17 +101,17 @@ def spread(least_most):
     return "%d" % least if least == most else "%d to %d" % (least, most)
 
 
-def show_replacement(done):
+def show_replacement(done, selected=cases.DEMONSTRATION, count=replace.TRAFFIC):
     heading("2. Become it: the device is taken away and the shipped controller faces the clone, on two chips' RTL")
     good = True
     with replace.Pair() as pair:
-        for case in cases.DEMONSTRATION:
+        for case in selected:
             image = done[case.name][0]["image"]
             if image is None:
                 good = False
                 say("%s: no program to put in its place" % case.name)
                 continue
-            found = replace.replacement(pair, case.name, image)
+            found = replace.replacement(pair, case.name, image, count=count)
             good = good and found["replaced"] and not found["problems"]
             say("%s: %s over %d transactions" % (
                 case.name, "replaced" if found["replaced"] else "NOT REPLACED", found["transactions"]))
@@ -182,13 +184,13 @@ def show_controls(done):
     return good
 
 
-def show_accounts(done, dot):
-    heading("5. What was learned, written for a person: from the model alone, as the host exported it")
+def show_accounts(done, dot, selected=cases.DEMONSTRATION, number=5):
+    heading("%d. What was learned from the exported model" % number)
     wrapped("A mode is a state the device rests in between transactions. Bytes that act alike are grouped. Each "
             "account is checked against the one written the same way from the device's own description, which "
             "the host never saw.")
     good = True
-    for case in cases.DEMONSTRATION:
+    for case in selected:
         result = done[case.name][0]
         if not result["model"]:
             good = False
@@ -209,6 +211,30 @@ def show_accounts(done, dot):
                 out.write("\n".join(account.dot(case.bus, result["model"], case.name)) + "\n")
             say("  the states as a graph: %s (dot -Tsvg %s, where Graphviz is installed)" % (path, path))
     return good
+
+
+def swap(dot=None):
+    """One device, using the same isolated host and independent checker as the full demo."""
+    from bakeoff.cand_table.entry import DEPTH, parse_image_v2
+
+    case = next(c for c in cases.DEMONSTRATION if c.name == "flash")
+    heading("1. Learn the simulated flash through the chip pins")
+    board.build()
+    result, report = cases.run(case)
+    if not report["expected"] or not result["ok"]:
+        say("Learning failed (%s). %s" % (report["verdict"], result["reason"]))
+        return 1
+    configs, words, rules = parse_image_v2(result["image"])
+    say("%s. %d inferred states, %d machine, %d entries used, %d free, %d TCAM rules, decision depth %d."
+        % (report["verdict"], result["stats"]["states"], len(configs), len(words), DEPTH - len(words),
+           len(rules), result["stats"]["chain"]))
+    for line in result["warnings"]:
+        wrapped(line)
+    done = {case.name: (result, report)}
+    # The fixed transaction script includes identity, a hidden mode and key,
+    # plus deliberately corrupted copies. The full demo adds random traffic.
+    passed = show_replacement(done, (case,), count=0)
+    return 0 if show_accounts(done, dot, (case,), number=3) and passed else 1
 
 
 def demonstration(dot=None):
@@ -306,11 +332,11 @@ def measurements():
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m learn", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", nargs="?", default="demo", choices=("demo", "evaluate", "baselines", "measure"))
+    parser.add_argument("what", nargs="?", default="demo", choices=("swap", "demo", "evaluate", "baselines", "measure"))
     parser.add_argument("--out", help="evaluate: also write each device's row to this file, as JSON lines")
     parser.add_argument("--host", choices=("now", "first"), default="now",
                         help="evaluate: the host as it is now, or the first freeze's, from git")
-    parser.add_argument("--dot", metavar="DIR", help="demo: also write each learned device as a Graphviz graph here")
+    parser.add_argument("--dot", metavar="DIR", help="demo or swap: also write each learned device as a Graphviz graph here")
     asked = parser.parse_args(argv)
     missing = [tool for tool in ("verilator", "iverilog") if not shutil.which(tool)]
     if missing:
@@ -323,6 +349,8 @@ def main(argv=None):
     if asked.dot and not os.path.isdir(asked.dot):
         say("--dot needs a folder that exists: %s" % asked.dot)
         return 2
+    if asked.what == "swap":
+        return swap(asked.dot)
     return measurements() if asked.what == "measure" else demonstration(asked.dot)
 
 

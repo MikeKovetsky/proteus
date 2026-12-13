@@ -21,6 +21,7 @@ class Spi(Bus):
     KINDS = 1
     PAUSE = 4
     ENGINES = probes.SPI
+    ENGINES_27 = probes.SPI_27
 
     def allows(self, phase, s):
         return s == SELECT if phase == HIGH else s != SELECT

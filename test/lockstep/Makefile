@@ -27,7 +27,7 @@ bin: $(BUILD)/lockstep
 # The PDK's SRAM model checks A_DLY after a #0 delay; Verilator runs without timing and says so (STMTDLY).
 $(BUILD)/lockstep: lockstep.cpp $(RTL) $(SRAM)
 	mkdir -p $(BUILD)/obj
-	$(VERILATOR) --cc --exe --build -j 0 -O3 --no-timing -Wno-STMTDLY --timescale 1ns/1ps -DFUNCTIONAL \
+	$(VERILATOR) --cc --exe --build -j 2 -O3 --no-timing -Wno-STMTDLY --timescale 1ns/1ps -DFUNCTIONAL \
 		--top-module proteus_core --Mdir $(BUILD)/obj -o $(BUILD)/lockstep \
 		$(ROOT)/test/lint/waivers.vlt $(RTL) $(SRAM) $(abspath lockstep.cpp)
 
@@ -36,6 +36,7 @@ traces:
 
 run: $(BUILD)/lockstep traces
 	$(BUILD)/lockstep $(BUILD)/traces/*.trace
+	$(PY) test_replay.py
 
 clean:
 	rm -rf $(BUILD)

@@ -10,9 +10,9 @@ in `python3 -m bakeoff.run`, so the RTL is driven by their real stimulus. Random
 directly: a random table image, random pins, and random host pushes and pops on every clock.
 
 File format (little-endian), one file per bench or per random batch:
-    b"PETR", u32 version (1), u32 traces
+    b"PETR", u32 version (2), u32 traces
     per trace: u16 name length, name, u32 image length, image,
-               u32 steps, then per step 3 bytes: pins, out, oe,
+               u32 steps, then per step 4 bytes: pins, pins_half, out, oe,
                u32 events, then per event 8 bytes: u32 step, u8 kind, u8 channel, u8 value, u8 0,
                u32 first step after which the model's overflow count is not zero (0xFFFFFFFF: never)
     event kinds: 0 host_can_push answered (value 0 or 1), 1 host_push (value is the byte),
@@ -46,13 +46,13 @@ class Trace:
     def __init__(self, name: str, image: bytes) -> None:
         self.name = name
         self.image = bytes(image)
-        self.steps = bytearray()   # pins, out, oe per step
+        self.steps = bytearray()   # pins, pins_half, out, oe per step
         self.events: List[Tuple[int, int, int, int]] = []
         self.overflow_step = NEVER
 
     @property
     def n_steps(self) -> int:
-        return len(self.steps) // 3
+        return len(self.steps) // 4
 
 
 class RecordingChip(TableChip):
@@ -73,12 +73,14 @@ class RecordingChip(TableChip):
         self._trace = Trace("%s#%d" % (self._name, len(self._sink)), image)
         self._sink.append(self._trace)
 
-    def step(self, pins: int) -> Tuple[int, int]:
-        out, oe = super().step(pins)
+    def step(self, pins: int, pins_half: Optional[int] = None) -> Tuple[int, int]:
+        if pins_half is None:
+            pins_half = pins
+        out, oe = super().step(pins, pins_half)
         trace = self._trace
         if trace is None:
             raise RuntimeError("the model stepped before a load")
-        trace.steps += bytes((pins & 0xFF, out & 0xFF, oe & 0xFF))
+        trace.steps += bytes((pins & 0xFF, pins_half & 0xFF, out & 0xFF, oe & 0xFF))
         if self.overflow and trace.overflow_step == NEVER:
             trace.overflow_step = trace.n_steps - 1
         return out, oe
@@ -109,7 +111,7 @@ class RecordingChip(TableChip):
 
 def write_traces(path: Path, traces: List[Trace]) -> None:
     out = bytearray(b"PETR")
-    out += struct.pack("<II", 1, len(traces))
+    out += struct.pack("<II", 2, len(traces))
     for t in traces:
         name = t.name.encode()
         out += struct.pack("<H", len(name)) + name
@@ -204,6 +206,37 @@ def random_trace(sink: List[Trace], index: int, seed: int, cycles: int) -> None:
                 chip.host_pop(ch)
 
 
+def extended_traces() -> List[Trace]:
+    """Additional v2 coverage. Leave the original random streams and bench traces intact."""
+    from bakeoff.cand_table.compiler import compile_text
+
+    source = """
+tcam 0x80/0x80 -> 1
+tcam 0x40/0x40 -> 2
+machine sample
+    in AIN=P0, HALF=P1.half, CS=P2, NRST=P3
+    edge_b
+    guard_c
+    order msb
+sample: shift HALF => CS: inactive | edge: changed | sample
+inactive: push1=0 => sample
+changed: dispatch tcam4 => miss | 1: high | 2: middle
+miss:   push1=1 => sample
+high:   push1=2 => sample
+middle: push1=3 => sample
+"""
+    sink = []
+    chip = RecordingChip(sink, "guard-half-tcam")
+    chip.load(compile_text(source).image)
+    rng = random.Random(6027)
+    for _ in range(4096):
+        # One continuous stream sampled twice per clock, including subcycle pulses.
+        half, pins = rng.getrandbits(4), rng.getrandbits(4)
+        chip.step(pins, half)
+        chip.host_pop(1)
+    return sink
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="directory for the .trace files")
@@ -226,6 +259,8 @@ def main() -> int:
             if not passed:  # the golden model must pass its own bench, or the trace proves nothing
                 status = 1
             write_traces(args.out / ("bench_%s.trace" % name), traces)
+    if args.random:
+        write_traces(args.out / "extended.trace", extended_traces())
     batch = 50
     for first in range(0, args.random, batch):
         sink: List[Trace] = []

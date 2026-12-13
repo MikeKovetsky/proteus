@@ -1,4 +1,10 @@
-# Learn it, become it: the requirements
+# Original requirements · Learn it, become it
+
+This is the pre-implementation checklist and review record. Its most important
+finding was that a general warning could accompany both exact and wrong
+copies. The [first study](learn-it-become-it.md) preserves those results.
+For today’s workflow see the [learning guide](../learn/), [public SPI swap](../examples/blind_swap/)
+and [exchange challenge](../examples/mystery_exchange/).
 
 Written by the main session on 2026-11-22, before the build. The builder and the reviewer each mark every line
 MET or NOT MET, with evidence.

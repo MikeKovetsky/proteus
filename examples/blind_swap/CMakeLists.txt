@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.13)
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+project(mystery C CXX ASM)
+pico_sdk_init()
+if(NOT EXISTS "${CARD_DIR}/challenge.h")
+    message(FATAL_ERROR "Use -DCARD_DIR=/absolute/path/to/private/card/directory")
+endif()
+add_executable(mystery target.c)
+target_include_directories(mystery PRIVATE "${CARD_DIR}")
+target_link_libraries(mystery pico_stdlib)
+pico_set_binary_type(mystery copy_to_ram)
+pico_add_extra_outputs(mystery)

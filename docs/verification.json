@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-12",
+  "base": "2cae77c",
+  "rtl_sha256": "f384a8842133cbbd0803f84c7b961df56a2527c8cc4b99f0cbfc99793607bfd3",
+  "tools": "OSS CAD Suite 2026-11-16 on macOS arm64",
+  "clock_mhz": 60,
+  "suites": [
+    ["RTL pin tests on Icarus and Verilator", "130/130 on each", "make -C test parallel SIM=icarus", "make -C test parallel SIM=verilator"],
+    ["Mapped IHP netlist before layout", "130/130", "make -C test parallel GATES=yes"],
+    ["Ethernet phase sweep and recovery on Icarus and Verilator", "596/596 on each", "make -C test eth-phase PHASE_SIM=icarus", "make -C test eth-phase"],
+    ["I2C direct and repeated-START reads", "4/4", "make -C test i2c-commands"],
+    ["Historical v1 gap suite", "4/5, conflicting I2C command", "cd test && make -B COCOTB_TEST_MODULES=known_gaps"],
+    ["Independent UART, SPI and I2C oracles", "6/6", "cd test/oracle && make -B"],
+    ["Learner and replacement", "100/100, including 56 SPI timing cases and the 27 MHz clock check", "LEARN_JOBS=2 make -C test/learn"],
+    ["Public blind SPI rehearsal", "3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected", "LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive"],
+    ["Lockstep and mutation", "324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression", "make -C test mutants"],
+    ["Trace buffer", "8/8 including live mask changes", "make -C test trace"],
+    ["Compiler", "73/73 including final input-map checks", "python3 -m bakeoff.cand_table.test_compiler"],
+    ["Classifier through the host pins", "3/3 widths, 768/768 byte comparisons", "LEARN_JOBS=2 python3 -m unittest discover -s test -p 'test_classifier.py'"],
+    ["Golden model", "14/14 benches", "python3 -m bakeoff.run --candidate cand_table --strict"],
+    ["Harness and model self-check", "191/191 and model OK", "python3 -m bakeoff.harness.selftest", "python3 -m bakeoff.cand_table.selfcheck"],
+    ["Flow scripts", "53/53 including slack, build configuration and replay errors", "python3 -m unittest discover -s test/flow"],
+    ["RTL lint", "0 warnings", "make -C test lint"],
+    ["Reset and synthesis", "2,114 asynchronous reset connections, 2 SRAMs, 9.542 ns estimated decision path before wires", "make -C test/synth generic ihp timing"],
+    ["Tang Nano 9K", "27 MHz target met, 28.12 MHz routed estimate", "make -C fpga/tang_nano_9k bitstream"],
+    ["Pico 2 host mocks", "5/5", "python3 fpga/tang_nano_9k/test_pico2_host.py"],
+    ["Qubx order gate", "10/10 including 1,024 TX kill offsets, 400 RX kill timings and refill boundaries", "make -C examples/qubx_risk_gate test"],
+    ["Adversarial Exchange", "34/34 including 132 distinct two-chip schedules, four reproduced witnesses and an Icarus oracle with 134 races and six rejects", "make -C examples/adversarial_exchange test demo replay"],
+    ["Offline Qubx 5.9.0 account replay", "5/5 and 132/132 captured sessions matched across 396 events. Use the separate Python environment in the exchange guide after the demo", "make -C examples/adversarial_exchange qubx QUBX_PYTHON=$qubx_env/venv/bin/python"],
+    ["Mystery Exchange", "36/36. Original and replacement matched 12,890 UART events in the public challenge. Four shortest failing histories reproduced", "make -C examples/mystery_exchange test demo replay"],
+    ["Two-order Qubx 5.9.0 replay", "7/7. Correct positions in 1,596 combinations of 399 histories, two delivery orders and two timestamp orders. Status changed on replay in 40 vs 0 histories", "make -C examples/mystery_exchange qubx QUBX_PYTHON=$qubx_env/venv/bin/python"]
+  ],
+  "routed_baseline": {
+    "commit": "2cae77cc79a802de7c6b1df14700d5887aa0c1c3",
+    "run": "https://github.com/MikeKovetsky/proteus/actions/runs/45129121090",
+    "summary": "28.8% effective utilization, +3.5512 ns slow setup and +0.0997 ns fast hold at 60 MHz. Precheck and 130/130 routed functional tests passed. DRC, LVS, antenna, setup, hold, slew and capacitance checks passed. OpenSTA reported 150 maximum-fanout warnings per corner."
+  }
+}

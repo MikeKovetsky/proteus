@@ -193,12 +193,15 @@ def generate(bus, model):
 
     slow = chains.longest + (R_OR_W if split else 0)
     room = None
-    for khz, most in LONGEST:
+    # Keep the 27 MHz image at standard mode. Budget the same absolute
+    # decision interval and retain the conservative 14-clock data hold.
+    limits = ((100, 72),) if bus.clock_khz == 27000 else LONGEST
+    for khz, most in limits:
         if bus.serve <= khz:
             room = most
             break
     if room is None:
-        raise Refused("too fast", "a clone serves I2C up to 400 kHz, not %d" % bus.serve)
+        raise Refused("too fast", "a clone serves I2C up to %d kHz, not %d" % (limits[-1][0], bus.serve))
     if slow > room:
         raise Refused("too fast", "the longest decision takes %d clocks, and %d fit at %d kHz"
                       % (slow, room, bus.serve))

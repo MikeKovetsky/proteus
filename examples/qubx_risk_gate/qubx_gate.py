@@ -1,15 +1,10 @@
 # SPDX-FileCopyrightText: © 2026 Mike Kovetsky
 # SPDX-License-Identifier: Apache-2.0
-"""Qubx-compatible Pre-Trade OrderGate backed by Proteus RTL v2 silicon (Verilator or FPGA).
+"""Stop-and-wait order gate demo using Verilator or the Pico 2 bridge.
 
-Architecture:
-  Strategy (Qubx) -> OrderGate (ProteusHardwareGate / SoftwareOrderGate) -> Exchange / OME
-
-Every order is serialized into a 4-byte binary Mini-OUCH frame [OPCODE, SYM_ID, PRICE, QTY]
-and transmitted bit-by-bit as real 3.000 Mbaud UART electrical signals onto Proteus pin P0.
-Proteus executes its 2-machine RTL v2 state table (1-clock TCAM opcode dispatch, 1-clock
-fat-finger guard, hardware token-bucket rate limiter, and physical P4 kill-switch) with zero
-host CPU involvement, forwarding approved orders directly onto P1 with 0 ns jitter.
+P0 receives [opcode, symbol, price, quantity] over 8N1 at 20 chip clocks/bit.
+P1 returns four tentative bytes followed by a 0x00 commit byte. Accept them
+only with the matching audit. A kill after commitment cannot recall the frame.
 """
 from __future__ import annotations
 
@@ -31,7 +26,6 @@ FSM_PATH = HERE / "risk_gate.fsm"
 SIM_BIN = HERE / "build" / "sim_risk_gate"
 
 CLK_HZ = 60_000_000
-NS_PER_CLK = 1e9 / CLK_HZ  # 16.6667 ns
 
 OP_NEW_ORDER = 0x4F  # 'O'
 OP_CANCEL = 0x58     # 'X'
@@ -62,7 +56,7 @@ class OrderFrame:
     qty: int
 
     def to_bytes(self) -> bytes:
-        return bytes([self.opcode & 0xFF, self.sym_id & 0xFF, self.price_tick & 0xFF, self.qty & 0xFF])
+        return bytes([self.opcode, self.sym_id, self.price_tick, self.qty])
 
     @classmethod
     def from_bytes(cls, data: bytes) -> Optional["OrderFrame"]:
@@ -90,17 +84,20 @@ class GateResult:
     overflow: bool
     trace: List[Tuple[int, int]] = field(default_factory=list)  # list of (pins, delta_clks)
 
+    clock_hz: int = CLK_HZ
+    trace_truncated: bool = False
+
     @property
     def passed(self) -> bool:
         return self.forwarded is not None and self.forwarded == self.sent
 
     @property
     def lat_ns(self) -> Optional[float]:
-        return None if self.lat_clks < 0 else self.lat_clks * NS_PER_CLK
+        return None if self.lat_clks < 0 else self.lat_clks * 1e9 / self.clock_hz
 
     @property
     def kill_resp_ns(self) -> Optional[float]:
-        return None if self.kill_resp_clks < 0 else self.kill_resp_clks * NS_PER_CLK
+        return None if self.kill_resp_clks < 0 else self.kill_resp_clks * 1e9 / self.clock_hz
 
     @property
     def verdict(self) -> str:
@@ -110,12 +107,7 @@ class GateResult:
 
 
 class OrderGate:
-    """Pluggable Qubx pre-trade OrderGate interface.
-
-    In live production, Qubx swaps in a low-latency Rust/C sidecar implementing this same
-    submit() / set_kill_switch() contract. For the Jane Street ASIC competition,
-    ProteusHardwareGate runs the exact check in 60 MHz Proteus silicon over physical pins.
-    """
+    """Interface between a strategy and the simulated order receiver."""
 
     def submit(self, order: OrderFrame, *, kill_mid_tx_clks: int = -1, arm_trace: int = 0) -> GateResult:
         raise NotImplementedError
@@ -140,6 +132,9 @@ class ProteusHardwareGate(OrderGate):
         self.fsm_path = fsm_path
         self.sim_bin = sim_bin
         self.serial_port = serial_port
+        self.clock_hz = CLK_HZ
+        self.can_inject = True
+        self.can_drive_kill = True
         self.compiled = compile_file(fsm_path)
         self._proc = None
         self._ser = None
@@ -150,6 +145,16 @@ class ProteusHardwareGate(OrderGate):
             except ImportError as exc:
                 raise RuntimeError("pyserial required for --serial mode: `pip install pyserial`") from exc
             self._ser = serial.Serial(serial_port, serial_baud, timeout=2.0)
+            try:
+                info = self._cmd("PING")
+                if info.get("protocol") != 2 or not info.get("clock_hz"):
+                    raise RuntimeError("install the Pico bridge with commit trailer support")
+                self.clock_hz = int(info["clock_hz"])
+                self.can_drive_kill = bool(info.get("drive_kill"))
+                self.can_inject = bool(info.get("inject_kill"))
+            except Exception:
+                self.close()
+                raise
         else:
             if not sim_bin.exists():
                 raise FileNotFoundError(f"Verilator simulator not built: {sim_bin}. Run `make -C {HERE} sim`.")
@@ -160,11 +165,21 @@ class ProteusHardwareGate(OrderGate):
                 text=True,
                 bufsize=1,
             )
-        resp = self._cmd(f"LOAD {self.compiled.image.hex()}")
-        if not resp.get("ok") or not resp.get("running"):
-            raise RuntimeError(f"Failed to load Proteus risk_gate image: {resp}")
+        try:
+            resp = self._cmd(f"LOAD {self.compiled.image.hex()}")
+            if not resp.get("running") or resp.get("overflow"):
+                raise RuntimeError(f"Failed to load Proteus risk_gate image: {resp}")
+        except Exception:
+            self.close()
+            raise
 
     def _cmd(self, line: str) -> dict:
+        reply = self._exchange(line)
+        if not reply.get("ok"):
+            raise RuntimeError(reply.get("error", "gate rejected command"))
+        return reply
+
+    def _exchange(self, line: str) -> dict:
         if self._ser is not None:
             self._ser.write((line + "\n").encode("ascii"))
             self._ser.flush()
@@ -181,12 +196,23 @@ class ProteusHardwareGate(OrderGate):
         return json.loads(out)
 
     def submit(self, order: OrderFrame, *, kill_mid_tx_clks: int = -1, arm_trace: int = 0) -> GateResult:
+        if kill_mid_tx_clks >= 0 and not self.can_inject:
+            raise RuntimeError("bridge cannot schedule a mid-transmission kill")
         resp = self._cmd(f"SEND_FRAME {order.to_bytes().hex()} {kill_mid_tx_clks} {arm_trace}")
         raw_tx = bytes.fromhex(resp["tx_hex"])
         audits = list(bytes.fromhex(resp["audits_hex"]))
+        # A valid UART stop bit does not imply authorization. The fifth byte
+        # commits the preceding four. Fail closed on stale, missing or mixed audits.
+        forwarded = None
+        if (len(raw_tx) == 5 and raw_tx[4] == 0 and not resp["tx_abort"] and not resp["overflow"]
+                and raw_tx[:4] == order.to_bytes()
+                and audits == [{OP_NEW_ORDER: 0xA0, OP_CANCEL: 0xA1, OP_HEARTBEAT: 0xA2}.get(order.opcode)]):
+            forwarded = OrderFrame.from_bytes(raw_tx[:4])
         return GateResult(
             sent=order,
-            forwarded=OrderFrame.from_bytes(raw_tx),
+            forwarded=forwarded,
+            clock_hz=self.clock_hz,
+            trace_truncated=bool(resp.get("trace_truncated")),
             raw_tx=raw_tx,
             audits=audits,
             lat_clks=resp["lat_clks"],
@@ -199,10 +225,12 @@ class ProteusHardwareGate(OrderGate):
         )
 
     def set_kill_switch(self, armed: bool) -> dict:
+        if not self.can_drive_kill:
+            raise RuntimeError("KILL_N is input-only on this bridge")
         return self._cmd(f"SET_KILL {1 if armed else 0}")
 
     def advance_us(self, us: float) -> dict:
-        clks = max(1, int(round(us * CLK_HZ / 1e6)))
+        clks = max(1, int(round(us * self.clock_hz / 1e6)))
         return self._cmd(f"ADVANCE {clks}")
 
     def close(self) -> None:
@@ -260,20 +288,28 @@ class SimulatedOME:
         return f"UNKNOWN_OP 0x{frame.opcode:02X}"
 
 
-def render_port3_waveform(trace: List[Tuple[int, int]], max_cols: int = 60) -> List[str]:
+def render_port3_waveform(trace: List[Tuple[int, int]], max_cols: int = 60,
+                          clock_hz: int = CLK_HZ, truncated: bool = False) -> List[str]:
     """Render Port-3 hardware pin-change trace events as crisp ASCII logic-analyzer traces."""
     if not trace:
         return ["  (no Port-3 trace events captured)"]
     # Expand events into proportional visual columns
     names = ["P0 RX_IN  ", "P1 TX_OUT ", "P2 RL_ALRT", "P3 KILL_AL", "P4 KILL_N "]
-    # Sample timeline proportionally so bursts and the exact kill edge are crystal clear
-    total_clks = sum(max(1, d) for _, d in trace)
+    # The delta belongs to the interval *ending* at the new pin value.
+    # The level before the first event is unknown. Include the final endpoint.
+    total_clks = sum(delta for _, delta in trace[1:])
+    cols = max(1, min(max_cols, total_clks + 1))
     samples: List[int] = []
-    for pins, delta in trace:
-        reps = max(1, int(round(max(1, delta) * max_cols / max(1, total_clks))))
-        samples.extend([pins] * reps)
-    samples = samples[:max_cols]
-    lines = [f"  Port-3 Hardware Logic Analyzer ({len(trace)} HW events, {total_clks} clks = {total_clks * NS_PER_CLK:.0f} ns @ 60 MHz)"]
+    idx = elapsed = 0
+    for column in range(cols):
+        at = column * total_clks // max(1, cols - 1)
+        while idx + 1 < len(trace) and elapsed + trace[idx + 1][1] <= at:
+            idx += 1
+            elapsed += trace[idx][1]
+        samples.append(trace[idx][0])
+    warning = " [TRUNCATED]" if truncated else ""
+    lines = [f"  Port-3 trace ({len(trace)} events, {total_clks} clocks = "
+             f"{total_clks * 1e9 / clock_hz:.0f} ns @ {clock_hz / 1e6:g} MHz){warning}"]
     for bit, name in enumerate(names):
         row = []
         prev = None

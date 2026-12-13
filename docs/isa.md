@@ -1,14 +1,16 @@
-# proteus instruction set
+# Proteus instruction set and image format
 
-This is the programmer's reference for proteus: the 64-bit table entry, the machine configuration, the image
-format, the state-machine language that produces them, the compiler's limits and messages, and how to run a
-program on the model and load it into the chip. [architecture.md](architecture.md) explains why the chip is
-built this way, and [programming.md](programming.md) walks through writing a new protocol.
+A source line describes work that can happen together. A table row encodes
+that work in 64 bits. This reference follows a program from the fields the
+core reads to the bytes the host loads. For a first program, start with the
+[UART walkthrough](programming.md). For timing and area tradeoffs, read the
+[architecture](architecture.md).
 
-Every encoding below comes from [entry.py](../bakeoff/cand_table/entry.py) and
-[compiler.py](../bakeoff/cand_table/compiler.py), and every behaviour from the golden model
-[chip.py](../bakeoff/cand_table/chip.py), which the RTL core ([proteus_core.v](../src/proteus_core.v)) matches on
-every clock of the recorded traces.
+The [encoder](../bakeoff/cand_table/entry.py) defines the binary layout. The
+[compiler](../bakeoff/cand_table/compiler.py) checks which combinations can
+be written in source. The [model](../bakeoff/cand_table/chip.py) and
+[RTL](../src/proteus_core.v) implement the execution rules, including raw
+encodings the compiler rejects.
 
 1. [How a machine steps](#1-how-a-machine-steps)
 2. [The table entry](#2-the-table-entry)
@@ -17,27 +19,29 @@ every clock of the recorded traces.
 5. [What the compiler builds](#5-what-the-compiler-builds)
 6. [Limits and error messages](#6-limits-and-error-messages)
 7. [Compile, run on the model, load into the chip](#7-compile-run-on-the-model-load-into-the-chip)
+8. [Image compatibility and host features](#8-image-compatibility-and-host-features)
+
+For the new branch modes, jump to [index encoding](#29-indexed-addresses),
+[the classifier example](#413-indexed-dispatch) or [pin configuration](#31-configuration-16-bytes-per-machine).
 
 ## 1. How a machine steps
 
-A program is a table of states. One state is one 64-bit table entry. Up to four machines walk the table, each
-with its own registers, and they take turns: with n machines, each machine takes one step every n clocks. One
-step of one machine is called a **turn**. With one machine, a turn is a clock.
+A **turn** is one execution of one machine. With n machines each gets a
+turn every n clocks. The timer and edge history advance on that machine’s
+turns. The chip can sustain one row per clock across all machines.
 
-In one turn, in this order:
+1. The two SRAMs supply the current row. Conditions, the data bit and source
+   operands come from the state at the start of the turn.
+2. The core chooses the next address. Return takes priority over indexed
+   dispatch, which takes priority over an ordinary branch.
+3. The core applies up to two pin operations, a byte move, a shift, an LFSR
+   operation and updates to N, K, J and T together. These actions repeat on
+   every visit. `K-=1 => kz: done` tests K **before** the decrement.
+4. A pin action appears at the output register one clock later. Default input
+   sampling costs two clocks. B can select the alternate half-clock phase.
 
-1. The entry of the machine's current state is on the SRAM outputs.
-2. Every condition, the data bit `d` and every value the entry reads come from the machine's registers as they
-   stand at the start of the turn. Input pins come through a two-flop synchroniser, so a turn sees each pin as
-   it was two clocks earlier.
-3. The next state is chosen: `base | cA | cB << 1`, where `cA` and `cB` are the values of the entry's two
-   selected conditions. An entry whose N field is 3 (a return) goes to the machine's link register instead.
-4. All of the entry's operations happen together at the end of the turn: up to two pin operations, one byte
-   moved on the bus, one shift, one LFSR operation, and updates of N, K, J and T.
-5. A pin operation reaches the pad one clock later (the pad's output register).
-
-So a state's actions run on every turn spent in it (gated pin operations aside), and a state's conditions never see its own
-actions: an entry that does `K-=1` and tests `kz` tests K as it was before the decrement.
+The raw return-plus-link-write exception and competing register writes are
+specified in [section 2.8](#28-inside-one-turn).
 
 ## 2. The table entry
 
@@ -57,11 +61,11 @@ Word B (datapath)
 | Field | Bits | Meaning |
 |---|---|---|
 | `base` | A[8:0] | The successor block's address |
-| `cA` | A[12:9] | Condition OR-ed into address bit 0; it is also the gate of the pin operations |
-| `cB` | A[16:13] | Condition OR-ed into address bit 1 |
+| `cA` | A[12:9] | Ordinary condition for bit 0 and pin gating, or index mode |
+| `cB` | A[16:13] | Ordinary condition for bit 1, or index option |
 | `p0`, `p0op` | A[18:17], A[21:19] | First pin operation: logical output 0 to 3, and the operation |
 | `p1`, `p1op` | A[23:22], A[26:24] | Second pin operation |
-| `gate` | A[28:27] | 0: pin operations always happen; 1: only if `cA` is true; 2: only if `cA` is false; 3: never (the compiler does not emit it) |
+| `gate` | A[28:27] | 0 always drives enabled operations, 1 gates on `cA`, 2 gates on its inverse, 3 suppresses pin operations and dispatches by index |
 | `dsel` | A[29] | The data bit `d`: 0 from the shifter S, 1 from bit 0 of the LFSR |
 | `din` | A[31:30] | The serial input: 0 a 0, 1 a 1, 2 input A, 3 input B |
 | `imm` | B[15:0] | The immediate: T's load value, or J in [15:12], K in [11:8] and a byte in [7:0] |
@@ -78,15 +82,16 @@ zeros.
 
 ### 2.1 The next address
 
-The next address is `base | cA | cB << 1`, built with an OR and no adder. So a state's successors sit side by
-side in the table: a state that tests two conditions owns a block of four entries at a `base` that is a multiple
-of 4, and the four successors are, in order, "neither", "cA only", "cB only" and "both". A state that tests one
-condition owns a block of two. A state with no condition (`cA = cB = 0`, constant 0) goes to `base`.
+An ordinary branch computes `base | cA | (cB << 1)`. With two independent
+flags, `base` is a multiple of four. The slots are neither, A only, B only
+and both, in that order. A single condition needs a pair. With both selectors
+zero, execution continues at `base`.
 
-A return (`nop` = 3) ignores `base` and goes to the address in the machine's link register. Its `cA` still
-selects a condition, which can gate its pin operations (section 2.3). A call loads the link register: `dst` = 7
-copies `imm[8:0]` into it. An entry that does both at once returns to the value it has just written: this is the
-one branch that sees its own entry's action. The compiler refuses such an entry, so only a raw image can hold one.
+[Indexed dispatch](#29-indexed-addresses) replaces low address bits. A
+return (`nop = 3`) takes priority and uses the machine’s link register.
+The normal pin gates still work on a return. A call writes `imm[8:0]`
+to the link via `dst = 7`. A raw row that both writes the link and returns
+uses the newly written value. The compiler refuses this combination.
 
 ### 2.2 Conditions
 
@@ -97,8 +102,8 @@ one branch that sees its own entry's action. The compiler refuses such an entry,
 | 0 | (none) | Never: constant 0. An unused condition select is 0. |
 | 1 | the first `in` name | Input A is high |
 | 2 | the second `in` name | Input B is high |
-| 3 | the third `in` name | Input C is high |
-| 4 | `edge` | Input A differs from its level at this machine's previous turn. After reset that remembered level is 1, so a machine whose input A is low sees `edge` on its first turn. |
+| 3 | the third `in` name | Input C is high, including a forced deselect under `guard_c` |
+| 4 | `edge` | Input A changed since this machine's previous turn, or B changed with `edge_b` enabled. After reset that remembered level is 1, so a machine whose input A is low sees `edge` on its first turn. |
 | 5 | `tz` | T is 0 |
 | 6 | `kz` | K is 0 |
 | 7 | `jz` | J is 0 |
@@ -106,7 +111,7 @@ one branch that sees its own entry's action. The compiler refuses such an entry,
 | 9 | `d` or `c` | The data bit is 1: `d` is the shifter's end bit (`dsel` = 0), `c` is LFSR bit 0 (`dsel` = 1) |
 | 10 | `crc` | The LFSR equalled the configured match value at the start of the previous turn. The compare is registered, so this flag is one turn behind the LFSR. |
 | 11 | `rx0` | Host channel 0 holds a byte |
-| 12 | `rx3` | Host channel 3 holds a byte |
+| 12 | `rx3` or fourth input | Host channel 3 holds a byte, or D is high when configured |
 | 13 | `tx1` | Host channel 1 has room (fewer than 4 bytes) |
 | 14 | `tx2` | Host channel 2 has room |
 | 15 | `S==n` | S equals `imm[7:0]` |
@@ -134,8 +139,8 @@ for all eight pins, shared by every machine. After reset every pin is released (
 1. The data bit is taken before this turn's shift: `S[0]` with `order lsb`, `S[7]` with `order msb`, or LFSR bit
    0 when `dsel` is 1.
 2. When both operations name the same pin, `p1` acts after `p0`.
-3. The `gate` field makes both operations depend on condition `cA` in this same turn. This is the only gated
-   operation in the entry: everything else always happens.
+3. Gate modes 1 and 2 condition both pin operations on `cA`. Mode 3 disables
+   both pin operations for indexed dispatch. Other datapath operations still run.
 
 ### 2.4 The byte bus
 
@@ -234,19 +239,51 @@ writes the link (section 2.1). Where one entry writes a register two ways, this 
 The flags `tz`, `kz`, `jz` and `nz` are registered beside their registers, so on any turn they describe the
 registers at its start. The `crc` flag is one turn later still (section 2.2).
 
+### 2.9 Indexed addresses
+
+With `gate = 3`, the index **replaces** the low address bits. All higher
+`base` bits survive. This differs from the OR in an ordinary branch.
+The machine reads the old S and still performs the row’s datapath operations.
+Pin operations are disabled.
+
+| `cA[1:0]` | `cB` selector | Source | Block size |
+|---|---|---|---:|
+| 0 | `n = cB[2:0]` | `S[n+1:n]` for n from 0 through 6 | 4 |
+| 1 | `cB[0]` clear or set | `S[3:0]` or `S[7:4]` | 16 |
+| 2 | Ignored | Class bits 2 through 0 | 8 |
+| 3 | `cB[0] = 0` | All four class bits | 16 |
+| 3 | `cB[0] = 1` | Class bits 1 and 0 | 4 |
+
+In a raw image, slice offset 7 gives `{0, S[7]}`. The assembler requires
+two adjacent bits within S. The shared ternary content-addressable memory
+(TCAM) tests `(S & mask) == (value & mask)`. The lowest matching rule number
+with a nonzero class wins. A miss yields class 0. **Narrow dispatches
+truncate the class**. For example, classes 1 and 5 use the same `tcam4` slot.
+
 ## 3. Machine configuration and the image
 
-### 3.1 Configuration: 16 bytes per machine
+### 3.1 Configuration, 16 bytes per machine
 
 | Byte | Bits | Meaning |
 |---|---|---|
-| 0 | [2:0], [5:3] | The pins of logical outputs 0 and 1 (0 to 7 for P0 to P7) |
+| 0 | [2:0], [5:3], [6], [7] | Output pins 0 and 1, half-cycle sampling for B, include B in edge detection |
 | 1 | [2:0], [5:3] | The pins of logical outputs 2 and 3 |
-| 2 | [2:0], [5:3] | The pins of inputs A and B |
-| 3 | [2:0], [3] | The pin of input C; the shift order (0 `lsb`, 1 `msb`) |
+| 2 | [2:0], [5:3], [6] | Input pins A and B, enable D in place of `rx3` |
+| 3 | [2:0], [3], [6:4], [7] | Pin C, shift order (0 `lsb`, 1 `msb`), pin D, `guard_c` (requires D) |
 | 4 to 7 | | The LFSR polynomial, low byte first |
 | 8 to 11 | | The LFSR start value (`init`), low byte first |
 | 12 to 15 | | The LFSR match value, low byte first |
+
+Unused bits are zero in compiler output. The first two pin selectors in
+each byte occupy the low and high three-bit fields respectively, where
+present. The `.half` selector changes B’s sample phase. `edge_b` includes
+changes of B alongside A. Enabling D replaces the `rx3` test for this
+machine. It can still pop channel 3.
+
+With `guard_c`, a low D forces logical C high. Blocking persists until a
+turn sees both physical inputs high. The guard only changes the condition.
+The program must still release its outputs and take the reset path.
+See [selected SPI reset](../learn/#reset-and-timing).
 
 An output or input the program does not declare maps to P0. Several machines may use the same pin, and one
 machine may use one pin as both an output and an input (the I2C and 1-Wire programs do).
@@ -254,15 +291,20 @@ machine may use one pin as both an output and an input (the I2C and 1-Wire progr
 ### 3.2 The image
 
 ```
-[machine count: 1 byte]
+[machine count in bits 6:0, TCAM block present in bit 7]
 [16 configuration bytes] x machine count
+[only if bit 7 is set: rule count (1 byte), then value, mask, class (3 bytes per rule)]
 [entry count: 2 bytes, low byte first]
 [8 bytes per entry: word A then word B, each low byte first] x entry count, from address 0
 ```
 
 Machine m starts in entry m. The loader writes zeros to every entry above the count, so no old state is left.
-An image is 1 + 16 x machines + 2 + 8 x entries bytes: the bench programs are 107 to 843 bytes. The loader's
+Image size is `3 + 16 * machines + 8 * entries` bytes, plus `1 + 3 * rules` when the TCAM block is present. The loader's
 handling of out-of-range counts is in [info.md](info.md#loading-a-program).
+
+For example, the [public exchange](../examples/mystery_exchange/) header
+is `81` hex. Its size is `3 + 16 + (1 + 3 × 3) + 8 × 261 = 2,117` bytes.
+The same calculation gives 901 bytes for the 109-row [SPI swap](../examples/blind_swap/).
 
 ## 4. The state-machine language
 
@@ -287,8 +329,9 @@ stop:   TX=1, hold BIT => idle
 
 1. One line holds one statement. `#` starts a comment that runs to the end of the line. Blank lines are ignored.
    Indentation means nothing.
-2. A **state line** is one state, and one turn: `[label:] actions [=> rules]`. The source reads top to bottom,
-   and a state with no rule that fires goes to the next state line.
+2. An ordinary **state line** takes one turn and has the form
+   `[label:] actions [=> rules]`. A `hold` can expand to several turns.
+   With no matching rule an ordinary line falls through to the next state.
 3. A **label** is a name and a colon at the start of a line. It may stand alone on its line, and then it names
    the next state line. Several labels may name one line. Labels belong to their machine: two machines may
    both have an `idle`.
@@ -301,7 +344,11 @@ stop:   TX=1, hold BIT => idle
 | `const NAME = expr` | A named number. Constants are global, may appear anywhere, and must be defined above their first use. A constant is rounded to an integer when it is defined. It may be defined again, and a line uses the latest definition above it. |
 | `machine NAME` | Starts a machine's section. Everything below belongs to it until the next `machine`. At most 4. The name is optional (`m0`, `m1`, ...). Machine m starts at its first state line, which may not be a `goto`. |
 | `out X=P0, Y=P1` | The machine's outputs, at most 4 in all, in the order logical output 0, 1, 2, 3. Several `out` lines add up. |
-| `in A=P1, B=P2` | The machine's inputs, at most 3 in all: the first is input A, then B, then C. Only A has `edge`, and only A and B can be shifted in. |
+| `in A=P1, B=P2` | Up to four inputs in A, B, C, D order. Only A and B can be shifted in. The fourth uses condition 12. |
+| `in RX=P2, RXH=P2.half` | Sample the second input on the alternate phase. Only input B accepts `.half`. |
+| `edge_b` | Include B in `edge` for this machine. Takes no arguments and requires a second input. |
+| `guard_c` | Once after defining four inputs, force logical C high during an active-low reset on D. |
+| `tcam VAL[/MASK] -> CLASS` | Declare a shared rule. The default mask is `0xFF`. At most sixteen rules in source order, classes 1 through 15. |
 | `order lsb` or `order msb` | Which end of S is the data bit. The default is `lsb`. A machine sets it once at most. |
 | `crc poly=v init=v match=v` | The LFSR's values. Any of the three, in any order; the default of each is 0. Each value is an expression (section 4.3) that runs to the next `poly=`, `init=` or `match=`, so `crc init = 0xFF00 + 0xFF` sets 0xFFFF. It must come to 0 to 0xFFFFFFFF. A machine sets each of the three once at most, on one line or on several. |
 
@@ -368,8 +415,12 @@ In one state:
 A condition is one of:
 
 1. An `in` name: the level of that input.
-2. `edge`, `tz`, `kz`, `jz`, `nz`, `crc`, `rx0`, `rx3`, `tx1`, `tx2` (section 2.2). `edge` watches input A, so
-   the machine must declare an `in` pin above it.
+2. `edge`, `tz`, `kz`, `jz`, `nz`, `crc`, `rx0`, `rx3`, `tx1`, `tx2` (section 2.2).
+   `edge` requires an input and watches A, plus B when `edge_b` is set.
+   A machine with four inputs tests the fourth in place of `rx3`. The
+   compiler rejects every explicit `rx3` condition in that machine, even
+   in a pin guard or macro before the fourth declaration. `pop3` remains
+   available and other machines retain their own input maps.
 3. `d` or `c`: the data bit from the shifter or from the LFSR.
 4. `S==expr`: S equals a byte constant.
 
@@ -495,7 +546,49 @@ wbit:   use pulse(SDA=od)
 
 These cannot be names of pins, constants or labels: `edge`, `tz`, `kz`, `jz`, `nz`, `crc`, `rx0`, `rx3`, `tx1`,
 `tx2`, `S`, `R`, `N`, `Nhi`, `Nlo`, `push1`, `push2`, `pop0`, `pop3`, `T`, `K`, `J`, `d`, `c`, `wait`, `hold`,
-`goto`, `nop`, `halt`, `shift`, `else`, `when`, `use`, `call` and `ret`.
+`goto`, `nop`, `halt`, `shift`, `else`, `when`, `use`, `call`, `ret`, `dispatch`, `tcam`, `edge_b` and `guard_c`.
+
+### 4.13 Indexed dispatch
+
+This complete example sends a class byte back on channel 1. The first rule
+matches `83` exactly. The second matches the rest of `80` through `8F`.
+Values outside that range use the default. Reversing the declarations
+would hide the exact match.
+
+```text
+tcam 0x83 -> 1
+tcam 0x80/0xF0 -> 2
+machine classify
+idle:  wait rx0
+       S=pop0
+       dispatch tcam4 => miss | 1: exact | 2: group
+exact: R=1 => send
+group: R=2 => send
+miss:  R=0
+send:  wait tx1
+       push1=R => idle
+```
+
+The 98-byte image places the four successors at rows 4 through 7.
+Sending `83 87 03` hex returns `01 02 00`. The pop and dispatch use
+separate turns so that the dispatch sees the new S.
+
+Use `tcam4`, `tcam8`, `tcam16`, `S[7:4]`, `S[3:0]` or a two-bit slice
+such as `S[5:4]`. Each `index: label` handles one slot. A bare label
+or `else: label` supplies the default. Unspecified slots fall through
+to the next state if no default is given. Keep indices within the block
+and use each at most once.
+
+Class dispatch uses the low two, three or four bits of the winning
+class. For example, class 13 selects slot 1 with `tcam4`, slot 5 with
+`tcam8` and slot 13 with `tcam16`. The [classifier regression](../test/test_classifier.py)
+checks all 256 byte values at each width through the simulated host pins.
+
+A dispatch may share a line with datapath operations. It occupies the
+gate field, so exclude pin operations, `call`, `ret`, `wait`, `halt`
+and `hold`. See [USB receive](../bakeoff/cand_table/programs/usb_ls_rx.fsm)
+for masked dispatch and [USB transmit](../bakeoff/cand_table/programs/usb_ls_tx.fsm)
+for a direct slice.
 
 ## 5. What the compiler builds
 
@@ -503,8 +596,8 @@ These cannot be names of pins, constants or labels: `edge`, `tz`, `kz`, `jz`, `n
 2. It parses each line into a state. `hold` adds the states of section 4.9.
 3. It works out every state's successors: for the two conditions it tests, the state each of the four
    combinations leads to. A condition that changes nothing is dropped, unless it is the gate of a `when`.
-4. It places the blocks. Each state's successors form a block of 1, 2 or 4 entries at an address that is a
-   multiple of the block's size. A state that is a successor in several blocks is copied into each of them, so
+4. It places the blocks. Ordinary branches need 1, 2 or 4 entries. Indexed branches need 4, 8 or 16.
+   The block starts at a multiple of its size. A state that is a successor in several blocks is copied into each of them, so
    one state can occupy several entries. Machine m's first state is fixed at entry m. The biggest blocks are
    placed first, and a block reuses entries that already hold the same states where it can.
 5. States no machine can reach are left out, with a warning.
@@ -561,7 +654,15 @@ A line inside a macro reports the line of its `use`, and shows the line as the m
 | `` expected NAME=P0..P7, got `X` `` | An `in` or `out` item is not `NAME=Pn` with n from 0 to 7 |
 | `X is a reserved word` | A pin or a constant named with a reserved word |
 | `` `in` pin X is declared twice `` (or `out`) | One name twice among a machine's inputs, or among its outputs |
-| `` a machine has at most 3 `in` pins `` (or 4 `out` pins) | Too many inputs or outputs |
+| `` a machine has at most 4 `in` pins `` (or 4 `out` pins) | Too many inputs or outputs |
+| `at most 16 tcam rules` | The rule bank is shared across machines |
+| `tcam class must be 1 to 15 (0 is miss)` | Class zero is reserved for misses |
+| `` `.half` is supported only on the second `in` pin (input B) `` | The alternate sampling path belongs to B |
+| `` `edge_b` requires a second `in` pin (input B) `` | Declare at least two inputs in the same machine |
+| `` use `guard_c` once after the four inputs are defined `` | D must already have a physical mapping |
+| `` `rx3` cannot be tested in a machine with four `in` pins: the 4th input shares cond 12 `` | Move the test to another machine or use fewer inputs |
+| `` `dispatch` uses the gate field and cannot share a line with pin operations `` | Move the pin operation into a successor |
+| `dispatch case n is listed twice` | Two cases resolve to the same index |
 | `order is lsb or msb` | Anything else after `order` |
 | `order is set twice: ...`, `crc init is set twice: ...` (or `poly`, `match`) | A setting given twice in one machine, even with the same value |
 | `` `X` is a reserved word or a pin, not a label `` | A label with a reserved word (in a macro too) or a pin's name |
@@ -697,45 +798,14 @@ The demo board's RP2350 loads an image through the host pins:
 program when it is deselected. The `Host` class in [test/host_link.py](../test/host_link.py) does all of
 this against the RTL, and is the reference for host firmware.
 
-## 8. RTL v2 extensions
+## 8. Image compatibility and host features
 
-All RTL v1 images remain 100% valid on RTL v2 silicon. Programs that use any feature below emit a v2 image header with optional TCAM rules and per-machine `in_d` / dual-edge flags.
+A v1 image with the extension bits clear loads on v2. The header flag
+indicates a rule block only. A machine can use a fourth input, alternate
+sampling or byte slices without a rule block. Older chips lack the selected
+SPI reset guard. Check the intended hardware before relying on that behavior.
 
-### 8.1 16-rule masked Byte-Class TCAM & 1-clock indexed dispatch (`gate == 3`)
-
-Top-level TCAM rules are declared before `machine` blocks in priority order (first match wins, up to 16 rules, class 1..15; miss = class 0):
-
-```text
-tcam 0x4F/0xFF -> 1      # exact match
-tcam 0x80/0xF0 -> 2      # masked range 0x80..0x8F
-```
-
-Any state may dispatch in **1 clock** into an aligned block using `gate == 3`:
-
-```text
-dispatch tcam4  => default_lbl | 1: lbl1 | 2: lbl2 | 3: lbl3
-dispatch tcam8  => default_lbl | 1: lbl1 | ... | 7: lbl7
-dispatch tcam16 => default_lbl | 1: lbl1 | ... | 15: lbl15
-dispatch S[7:4] => default_lbl | 0xA: nib_a
-dispatch S[3:0] => default_lbl | 0: zero
-dispatch S[1:0] => default_lbl | 2: two
-```
-
-### 8.2 4th physical input pin (`in_d`) & dual-edge sampling (`in_b_half` / `edge_b`)
-
-- Listing a 4th pin in `in A=P0, B=P1, C=P3, D=P4` sets `in_d_en = 1` for that machine, reclaiming condition 12 (`rx3`) as physical input `D`.
-- Dual-edge sampling exposes `P2.half` (sampled on `negedge clk`, 8.33 ns earlier than `posedge clk`) and `edge_b` (edge detector on input B) for 120 MHz effective edge resolution on a 60 MHz clock (used by `eth10_rx.fsm`).
-
-### 8.3 Port-3 hardware pin-change trace buffer & read-strobe guard
-
-Once `running == 1` (`uo_out[6] == 1`), Host Port 3 (`ui_in[5:4] == 2'd3`) controls the 32-entry hardware trace buffer (`src/proteus_trace.v`):
-
-| Port-3 write command | Action |
-|---|---|
-| `0x00` | Stop recording (captured events remain readable) |
-| `0x01` | Clear buffer and start recording immediately |
-| `0x02` | Clear buffer and arm trigger (starts on first change of `pins & mask`) |
-| `0x03` followed by `MASK` | Set 8-bit pin watch mask (resets to `0xFF`) |
-
-Each captured event reads back on Port 3 as two bytes: `pins[7:0]` first, then `delta[7:0]` (clocks since previous event; `0xFF` heartbeat if 255 clocks elapse without change). Stray `rd_strobe` edges while `HAS_BYTE == 0` are ignored by the v2 host-read strobe guard.
-
+The [host link](info.md#the-host-link) ignores read edges on an empty port.
+The [Port 3 recorder](info.md#port-3-trace) observes the loaded program
+without using a row or a host FIFO. Capture commands and the sticky
+truncation indication belong to the top level, outside the image.

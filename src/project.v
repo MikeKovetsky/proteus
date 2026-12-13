@@ -9,9 +9,9 @@
  *               registers. A pin the chip reacts to at once changes 3 clocks after it was seen.
  *   ui_in[3:0]  host data in, one nibble at a time, low nibble first
  *   ui_in[5:4]  port: 0 = write channel 0, read channel 1; 1 = write channel 3, read channel 2;
- *               2 = the loader; 3 = nothing
+ *               2 = the loader; 3 = trace commands and data
  *   ui_in[6]    write strobe: every edge, rising or falling, takes one nibble from ui_in[3:0]
- *   ui_in[7]    read strobe: every edge moves uo_out[3:0] on by one nibble; the second pops the byte
+ *   ui_in[7]    read strobe: each edge with HAS_BYTE moves uo_out[3:0] on by one nibble; the second pops the byte
  *   uo_out[3:0] host data out: the low, then the high nibble of the selected read channel's oldest byte
  *   uo_out[4]   the selected write channel has room (port 2: the loader takes bytes)
  *   uo_out[5]   the selected read channel has a byte

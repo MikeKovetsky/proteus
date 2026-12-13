@@ -4,6 +4,7 @@
 answer, and from those answers alone the host writes the program that makes the chip behave as the device did.
 
     learner.py   the classification-tree learner (Angluin's L* family, Rivest-Schapire counterexamples)
+    framed.py    opt-in SPI read window discovery for a live swap
     search.py    the equivalence tests and what they guarantee
     model.py     the learned Mealy machine and its distinguishing sequences
     bus.py       what every bus adapter provides

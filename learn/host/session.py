@@ -6,9 +6,10 @@ The link has two calls, and they are the host's only way to the device:
     load(image) -> True when the chip runs
     exchange(bytes for channel 0, how many to read) -> (what came back on channel 1, what was on channel 2)
 
-`told` is everything else the host knows. It is plain numbers about the board: never anything of the device's
-behaviour."""
+`told` is everything else the host knows, including bus timing, exploration bounds and, when explicitly
+requested, an SPI read-window contract. It contains no target transition table or expected answers."""
 
+from . import framed
 from .bus import Refused
 from .i2c import I2c
 from .learner import Learner
@@ -18,12 +19,14 @@ from .spi import Spi
 BUSES = {"spi": Spi, "i2c": I2c}
 RATE = {"spi": 2500, "i2c": 400}
 TOLD = {
+    "clock_khz": 60000,     # TT chip, or 27000 for the Tang Nano 9K crystal
     "bus": None,           # spi or i2c
     "rate": None,          # kHz of the questions
     "serve": None,         # kHz of the controller that the clone will face, if not the same
     "reset_us": 1,         # how long nRESET is held low
     "boot_us": 5,          # and how long the device then needs
     "inputs": None,        # the only symbols to learn, where every other is out of scope
+    "frame_bytes": 0,      # opt in to the SPI command + fixed read window contract
     "extra": 1,            # m: states beyond those found that the depth suite must cover
     "max_states": None,    # or the most states the device has, phase included
     "effort": 60000,       # bus symbols the depth suite may take to cover more than `extra`
@@ -36,7 +39,7 @@ TOLD = {
     "limit_alphabet": 64,
 }
 LEAST = {"reset_us": 1, "rate": 1, "serve": 1, "max_states": 1, "budget": 1, "limit_states": 1, "limit_alphabet": 1}
-MOST = {"reset_us": 255, "boot_us": 255, "extra": DEEPEST}
+MOST = {"reset_us": 255, "boot_us": 255, "extra": DEEPEST, "frame_bytes": 8}
 
 
 def settings(told):
@@ -49,14 +52,19 @@ def settings(told):
         raise Refused("told", "the bus must be named: spi or i2c")
     if out["inputs"] is not None and (type(out["inputs"]) not in (list, tuple) or not out["inputs"]):
         raise Refused("told", "inputs is a list of symbols, or is not told")
+    if out["clock_khz"] not in (27000, 60000):
+        raise Refused("told", "the supported clocks are 27000 and 60000 kHz")
     if out["rate"] is None:
-        out["rate"] = RATE[out["bus"]]
+        rates = {"spi": 1500, "i2c": 100} if out["clock_khz"] == 27000 else RATE
+        out["rate"] = rates[out["bus"]]
     for key in TOLD:
         value = out[key]
         if key in ("bus", "inputs") or (value is None and TOLD[key] is None):
             continue
         if type(value) is not int or value < LEAST.get(key, 0) or (key in MOST and value > MOST[key]):
             raise Refused("told", "%s cannot be %r" % (key, value))
+    if out["frame_bytes"] and (out["bus"] != "spi" or out["inputs"] is not None or out["max_states"] is not None):
+        raise Refused("told", "the SPI read window requires all opcodes and does not use a declared state bound")
     return out
 
 
@@ -142,6 +150,7 @@ def flags(told, bus, model, search):
 def needs(told, bus):
     """What the host had to be told or given, for a person to check before trusting the program."""
     lines = ["The bus and its wiring: %s, on %s." % (told["bus"], bus.WIRING),
+             "Chip clock: %d kHz." % bus.clock_khz,
              "The rates: questions at %d kHz, and a controller at up to %d kHz for the program to face."
              % (bus.rate, bus.serve),
              "A reset on P4, low to reset, that returns the device to the same state every time: held %d us, "
@@ -161,27 +170,36 @@ def run(told, link):
               "guarantee": [], "warnings": [], "flags": [], "differs": [], "told": None, "wiring": "", "needs": []}
     learner = search = None
     try:
+        if hasattr(link, "clock_khz"):
+            if told.get("clock_khz", link.clock_khz) != link.clock_khz:
+                raise Refused("told", "the requested clock differs from the board clock")
+            told = dict(told, clock_khz=link.clock_khz)
         told = settings(told)
         bus = BUSES[told["bus"]](told)
         result["told"], result["wiring"] = told, bus.WIRING
         result["needs"] = needs(told, bus)
         if not link.load(bus.image()):
             raise Refused("link", "the query engine did not load")
-        learner = Learner(bus, link, told)
-        search = Search(learner)
-        model = learner.learn(search)
+        if told["frame_bytes"]:
+            model = framed.discover(bus, link, told, result)
+        else:
+            learner = Learner(bus, link, told)
+            search = Search(learner)
+            model = learner.learn(search)
+            result["guarantee"] = guarantee(told, bus, model, search)
+            result["warnings"] = warnings(told, bus, model, search)
+            found = flags(told, bus, model, search)
+            result["flags"] = [code for code, _ in found]
+            result["warnings"][1:1] = [line for _, line in found]
         result["model"] = exported(model, bus)
-        result["guarantee"] = guarantee(told, bus, model, search)
-        result["warnings"] = warnings(told, bus, model, search)
-        found = flags(told, bus, model, search)
-        result["flags"] = [code for code, _ in found]
-        result["warnings"][1:1] = [line for _, line in found]
         nothing = bus.absent(model)
         if nothing:
             raise Refused("nothing", nothing + ". There is nothing to copy")
         clone = bus.clone(model)
         result["differs"] = clone["differs"]
         result["stats"].update(entries=clone["entries"], chain=clone["chain"])
+        if "spi_timing" in clone:
+            result["stats"]["spi_timing"] = clone["spi_timing"]
         if clone["image"] is None:
             raise Refused("table", "the model needs %d table entries and the chip has 512" % clone["entries"])
         result["image"], result["ok"] = clone["image"], True

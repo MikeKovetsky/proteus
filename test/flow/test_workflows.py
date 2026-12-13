@@ -83,6 +83,7 @@ class Workflows(unittest.TestCase):
         test = jobs(dict(workflows())["test.yaml"])["test"]
         self.assertEqual(keys(test, 4), ["runs-on", "steps"])
         self.assertIn(["run: python3 -m unittest discover -s test/flow -v"], [code(step) for step in steps(test)])
+        self.assertIn(["run: python3 test/evidence.py --check"], [code(step) for step in steps(test)])
         self.assertNotRegex(test, r"(?m)^ *continue-on-error:")
 
     def test_every_push_runs_the_suites(self):

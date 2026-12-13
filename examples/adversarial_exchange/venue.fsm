@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: © 2026 Mike Kovetsky
+# SPDX-License-Identifier: Apache-2.0
+# One resting buy per session. Channel 0 supplies [command, id, quantity].
+# Every event goes to the client over P7 as [sequence, kind, id, quantity].
+# Nlo and Nhi retain the order through all UART sends. J selects replay.
+
+const BIT = 20                      # 3 Mbaud at 60 MHz, 1.35 Mbaud at 27 MHz
+tcam 0x4F/0xFF -> 1                 # O: place one buy
+tcam 0x52/0xFF -> 2                 # R: same, then resend event 4 verbatim
+
+macro event(SEQ, KIND, SIZE)
+        S=SEQ
+        call send_byte
+        S=KIND
+        call send_byte
+        S=Nlo
+        call send_byte
+        S=SIZE
+        call send_byte
+end
+
+machine venue
+    in    MATCH=P0, CANCEL=P1
+    out   ARMED=P2, FILLED=P3, CANCELED=P4, TX=P7
+    order lsb
+
+init:   TX=1, ARMED=0
+idle:   FILLED=0, CANCELED=0
+        wait rx0
+        S=pop0
+        wait rx0
+        N=pop0
+        wait rx0
+        Nhi=pop0
+        dispatch tcam4 => reject | 1: normal | 2: replay
+
+normal: J=0 => validate
+replay: J=1
+validate:
+        S=Nlo
+        => S==0: reject
+        S=Nhi
+        => S==0: reject
+        use event(3, 0x41, Nhi)      # ACCEPT
+        wait !MATCH & !CANCEL        # a stale request cannot win another race
+        ARMED=1
+
+# Both synchronized flags enter a single four-way branch on every clock.
+# The simultaneous slot is the only policy choice. Default is fill first.
+race:   wait => MATCH & CANCEL: fill | MATCH: fill | CANCEL: cancel
+
+fill:   ARMED=0, FILLED=1
+        use event(4, 0x45, Nhi)      # FILL
+        wait CANCEL                  # the client holds its request through the reply
+        use event(5, 0x49, 0)        # TOO_LATE
+        => jz: drain
+        use event(4, 0x45, Nhi)
+        goto drain
+
+cancel: ARMED=0, CANCELED=1
+        use event(4, 0x43, Nhi)      # CANCELED
+        => jz: drain
+        use event(4, 0x43, Nhi)
+        goto drain
+
+reject: use event(3, 0x4A, 0)        # REJECT after consuming all three bytes
+drain:  wait !MATCH & !CANCEL
+        goto idle
+
+send_byte:
+        K=8
+        TX=0, hold BIT
+bit:    TX=d, shift, K-=1, hold BIT => kz: stop | bit
+stop:   TX=1, hold BIT
+        ret

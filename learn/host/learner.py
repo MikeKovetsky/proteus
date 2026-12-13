@@ -44,10 +44,10 @@ class Learner:
         self.symbols += len(word) + 2
         self.queries += 1
         raw, errors = self.link.exchange(self.bus.encode(word, pauses, pause_us), len(word))
-        if raw is None or len(raw) != len(word):
-            raise Refused("link", "the chip did not answer")
         if errors:
             raise Refused("stuck", "the query engine found the bus stuck: the clock was held low for 1 ms")
+        if raw is None or len(raw) != len(word):
+            raise Refused("link", "the chip did not answer")
         return self.bus.decode(word, raw)
 
     def query(self, prefix, prefix_out, suffix):

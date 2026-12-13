@@ -30,6 +30,9 @@ class Bus:
             for s in self.inputs:
                 if not isinstance(s, int) or not 0 <= s < self.SYMBOLS:
                     raise Refused("told", "%r is not a symbol of this bus" % (s,))
+        self.clock_khz = told.get("clock_khz", 60000)
+        if self.clock_khz == 27000:
+            self.ENGINES = self.ENGINES_27
         self.rate = told["rate"]
         self.serve = told["serve"] or told["rate"]
         self.reset_us = told["reset_us"]

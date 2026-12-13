@@ -7,7 +7,7 @@ prints the listing: every table entry, the state it holds and where it goes.
 The language, in short (docs/isa.md, section 4, has the full description):
 
     machine tx                      # one section per machine; machine m starts at its first line
-        out TX=P0                   # up to four outputs and three inputs (A, B, C in the order given)
+        out TX=P0                   # up to four outputs and four inputs (D replaces the rx3 test)
         order lsb                   # which end of the shifter is the data bit `d`
         const BIT = 521
 
@@ -78,7 +78,7 @@ BUS_DSTS = {"S": E.DST_S, "R": E.DST_R, "N": E.DST_N, "Nhi": E.DST_NHI, "push1":
 BUS_SRCS = {"pop0": E.SRC_POP0, "pop3": E.SRC_POP3, "S": E.SRC_S, "R": E.SRC_R, "Nlo": E.SRC_NLO, "Nhi": E.SRC_NHI}
 RESERVED = set(BUILTIN_CONDS) | set(BUS_DSTS) | set(BUS_SRCS) | {
     "T", "K", "J", "d", "c", "wait", "hold", "goto", "nop", "halt", "shift", "else", "when", "use", "call", "ret",
-    "dispatch", "tcam", "edge_b",
+    "dispatch", "tcam", "edge_b", "guard_c",
 }
 NEXT, STAY = "#next", "#stay"  # where a state goes when no rule fires; `#` starts a comment, so no source has these
 LABEL_RE = re.compile(r"^([A-Za-z_]\w*)\s*:(?!=[^>])\s*(.*)$")  # `idle:=> kz: done` has a label too
@@ -159,6 +159,16 @@ class Machine:
         self.labels: Dict[str, int] = {}        # label -> position in items
         self.given: Set[str] = set()            # the settings the source gave: each applies to the whole machine
         self.states: List[State] = []
+        self.first_rx3: Optional[State] = None
+        self.edge_b_line: Optional[int] = None
+
+    def check_inputs(self) -> None:
+        # Declarations can follow states. After encoding, condition 12 no longer
+        # distinguishes a reference to the fourth pin from an explicit rx3 test.
+        if self.cfg.in_d_en and self.first_rx3 is not None:
+            self.first_rx3.fail("`rx3` cannot be tested in a machine with four `in` pins: the 4th input shares cond 12")
+        if self.edge_b_line is not None and len(self.ins) < 2:
+            raise CompileError("`edge_b` requires a second `in` pin (input B)", self.edge_b_line, "edge_b")
 
 
 class Compiler:
@@ -337,12 +347,17 @@ class Compiler:
                         table[found.group(1)] = index
                         machine.cfg.out[index] = pin_num
                 continue
+            if key == "guard_c":
+                if rest.strip() or not machine.cfg.in_d_en or machine.cfg.guard_c:
+                    raise CompileError("use `guard_c` once after the four inputs are defined", number, line)
+                machine.cfg.guard_c = 1
+                continue
             if key == "edge_b":
                 if rest.strip():
                     raise CompileError("`edge_b` takes no arguments", number, line)
-                if key in machine.given:
+                if machine.edge_b_line is not None:
                     raise CompileError("edge_b is set twice: it holds for the whole machine", number, line)
-                machine.given.add(key)
+                machine.edge_b_line = number
                 machine.cfg.edge_b = 1
                 continue
             if key == "order":
@@ -387,6 +402,8 @@ class Compiler:
             raise CompileError("label %s has no line after it" % name, number, line)
         if not self.machines:
             raise CompileError("no machine")
+        for parsed in self.machines:
+            parsed.check_inputs()
 
     def _parse_step(self, machine: Machine, number: int, line: str, label: str) -> None:
         goto = re.match(r"^goto\s+(\w+)$", line)
@@ -522,8 +539,8 @@ class Compiler:
         if name in BUILTIN_CONDS:
             if name == "edge" and not machine.ins:  # it would watch P0, where an undeclared input maps
                 state.fail("`edge` watches the machine's first `in` pin, and none is declared")
-            if name == "rx3" and machine.cfg.in_d_en:
-                state.fail("`rx3` cannot be tested in a machine with four `in` pins: the 4th input shares cond 12")
+            if name == "rx3" and machine.first_rx3 is None:
+                machine.first_rx3 = state
             return BUILTIN_CONDS[name]
         if name in ("d", "c"):
             state.use_dsel(0 if name == "d" else 1)

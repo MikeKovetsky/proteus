@@ -10,6 +10,7 @@ if an edit no longer applies (the RTL changed under it).
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,10 @@ BUILD = HERE / "build"
 
 # (name, file, text in the RTL, replacement)
 MUTANTS = [
+    ("half input uses the full sample", "proteus_core.v",
+     "m_in_b_half ? pins_half[m_imap[5:3]]", "m_in_b_half ? pins[m_imap[5:3]]"),
+    ("guard forgets selected reset", "proteus_core.v",
+     "in_c | block_c;", "in_c | (r_guard_c[slot] & ~in_d);"),
     ("crc codes 6 and 7 keep the LFSR", "proteus_core.v",
      "      default: crc_n = crc_step;", "      3'd6, 3'd7: crc_n = m_crc;\n      default: crc_n = crc_step;"),
     ("crc_ok compares the new LFSR", "proteus_core.v",
@@ -75,11 +80,25 @@ def build(src: Path, out: Path) -> bool:
     rtl = [src / "proteus_core.v", src / "proteus_fifo.v", src / "proteus_table.v"]
     sram = sorted((ROOT / "test" / "ihp_sram").glob("*.v"))
     (out / "obj").mkdir(parents=True, exist_ok=True)
-    cmd = ["verilator", "--cc", "--exe", "--build", "-j", "0", "-O1", "--no-timing", "-Wno-STMTDLY",
+    cmd = ["verilator", "--cc", "--exe", "--build", "-j", "2", "-O1", "--no-timing", "-Wno-STMTDLY",
            "--timescale", "1ns/1ps", "-DFUNCTIONAL", "--top-module", "proteus_core",
            "--Mdir", str(out / "obj"), "-o", str(out / "lockstep"), str(ROOT / "test" / "lint" / "waivers.vlt")]
     cmd += [str(p) for p in rtl + sram] + [str(HERE / "lockstep.cpp")]
     return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def confirmed_mismatch(run: subprocess.CompletedProcess) -> str:
+    """A failed process alone is never evidence of a detected mutation."""
+    if run.returncode != 1:
+        return ""
+    lines = run.stdout.splitlines()
+    mismatches = [line[len("MISMATCH "):] for line in lines if line.startswith("MISMATCH ")]
+    if not mismatches:
+        return ""
+    summary = re.fullmatch(r"lockstep: (\d+) of (\d+) traces match, \d+ steps compared", lines[-1])
+    if not summary or int(summary[2]) - int(summary[1]) != len(mismatches):
+        return ""
+    return mismatches[0]
 
 
 def main() -> int:
@@ -104,9 +123,14 @@ def main() -> int:
             survived += 1
             continue
         run = subprocess.run([str(work / "lockstep")] + [str(t) for t in traces], capture_output=True, text=True)
-        if run.returncode != 0:
-            first = next((line for line in run.stdout.splitlines() if line.startswith("FAIL ")), "")
-            print("killed   %-48s %s" % (name, first[5:][:110]))
+        first = confirmed_mismatch(run)
+        if first:
+            print("killed   %-48s %s" % (name, first[:110]))
+        elif run.returncode:
+            print("ERROR    %s: incomplete replay or harness error (exit %d)" % (name, run.returncode),
+                  file=sys.stderr)
+            print((run.stderr or run.stdout)[-1000:], file=sys.stderr)
+            return 2
         else:
             print("SURVIVED %s" % name)
             survived += 1

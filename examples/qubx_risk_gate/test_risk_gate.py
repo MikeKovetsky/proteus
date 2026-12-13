@@ -3,10 +3,10 @@
 """End-to-end pin-level verification of Proteus Inline Hardware Pre-Trade Risk Gate.
 
 Exercises unmodified Proteus RTL v2 through Verilator on all 7 hardware risk-gate paths:
-  1. Normal NewOrder pass-through + lossless 4-byte forwarding + 0 ns jitter determinism
+  1. Normal NewOrder pass-through + lossless committed reply at a fixed input phase
   2. Hardware token-bucket rate limiter (MAX_BURST=3 NewOrders/window, P2 ALERT_RL high)
   3. Safety-critical Cancel ('X') & Heartbeat ('H') bypass active rate-limit throttle
-  4. Automatic inter-machine token refill via rl_timer semaphore P5 after RL_WINDOW (100 us)
+  4. Automatic inter-machine token refill via rl_timer semaphore P5 after RL_WINDOW (about 400 us at 60 MHz)
   5. 1-clock Fat-Finger guard (QTY >= 128 rejected via S[7:4] dispatch without burning a token)
   6. 1-clock TCAM malformed-opcode rejection (unknown opcode dropped immediately)
   7. Physical hardware KILL-SWITCH on P4 (both pre-frame block AND mid-TX instant abort
@@ -55,7 +55,7 @@ class TestProteusRiskGate(unittest.TestCase):
             if idx == 0:
                 self.assertGreater(len(res.trace), 4, "Port-3 trace should capture pin activity")
 
-        # 0 ns jitter: every single approved NewOrder has the EXACT same clock latency!
+        # These requests have the same input phase. A separate test covers both phases.
         self.assertEqual(len(set(latencies)), 1, f"expected 0-jitter latency, got {latencies}")
         self.assertEqual(self.ome.filled_orders, 3)
 
@@ -129,7 +129,7 @@ class TestProteusRiskGate(unittest.TestCase):
 
         # 3) MID-PACKET KILL: yank physical P4=0 250 clocks into TX (mid Byte 1)!
         #    Proteus must abort TX immediately (zero full 4-byte order arrives at Exchange),
-        #    raise ALERT_KILL within <= 6 clocks (~100 ns including 2-flop sync!), and capture
+        #    raise ALERT_KILL within eight clocks for this offset, and capture
         #    the exact kill edge in the Port-3 hardware logic analyzer!
         mid = self.gate.submit(OrderFrame(OP_NEW_ORDER, 1, 130, 15), kill_mid_tx_clks=250, arm_trace=2)
         self.assertFalse(mid.passed, "mid-TX kill MUST prevent complete order from reaching Exchange")
@@ -139,11 +139,74 @@ class TestProteusRiskGate(unittest.TestCase):
         self.assertGreater(mid.kill_resp_clks, 0)
         self.assertLessEqual(mid.kill_resp_clks, 8, f"kill cutoff too slow: {mid.kill_resp_clks} clks")
         self.assertGreater(len(mid.trace), 1, "Port-3 trace must capture mid-TX kill edge")
+        # Once asserted, the alert must remain high when BREAK returns to idle.
+        alert = [bool(pins & 8) for pins, _ in mid.trace]
+        self.assertIn(True, alert)
+        self.assertTrue(all(alert[alert.index(True):]))
 
         # Verify ASCII waveform renderer works cleanly on real Port-3 trace data
         wf = render_port3_waveform(mid.trace)
         self.assertEqual(len(wf), 6)
 
+    def test_no_aborted_frame_commits_and_receiver_resynchronizes(self):
+        order = OrderFrame(OP_NEW_ORDER, 1, 130, 10)
+        cancel = OrderFrame(OP_CANCEL, 1, 130, 10)
+        for offset in range(1024):
+            with self.subTest(offset=offset):
+                # Refill the bucket. The receiver and device keep their state.
+                self.gate.advance_us(420)
+                res = self.gate.submit(order, kill_mid_tx_clks=offset)
+                # One fixed input alignment. The final check samples the synchronized
+                # switch just before authorizing the commit byte.
+                self.assertEqual(res.audits, [0xE2] if offset < 816 else [0xA0])
+                self.assertGreaterEqual(res.kill_resp_clks, 5)
+                self.assertLessEqual(res.kill_resp_clks, 12 if offset < 816 else 26)
+                if res.audits == [0xE2]:
+                    self.assertLess(len(res.raw_tx), 5)
+                    self.assertTrue(order.to_bytes().startswith(res.raw_tx), res)
+                    self.assertIsNone(res.forwarded)
+                else:
+                    self.assertEqual(res.audits, [0xA0])
+                    self.assertTrue(res.passed)
+                    self.assertEqual(res.raw_tx, order.to_bytes() + b"\x00")
+                if offset == 700:
+                    self.assertEqual(res.raw_tx, bytes.fromhex('4f0182'))
+                    self.assertTrue(res.tx_abort)
+                    self.assertEqual(res.audits, [0xE2])
+                    self.assertFalse(res.passed)
+                self.gate.set_kill_switch(True)
+                self.assertTrue(self.gate.submit(cancel).passed)
+
+    def test_uncommitted_replies_are_never_forwarded(self):
+        from unittest.mock import patch
+        order = OrderFrame(OP_NEW_ORDER, 1, 130, 10)
+        good = order.to_bytes().hex() + "00"
+        reply = dict(ok=True, tx_hex=good, audits_hex="a0", lat_clks=-1,
+                     kill_resp_clks=-1, tx_abort=False, alert_kill=0, alert_rl=0, overflow=False)
+        for change in (dict(tx_hex=good[:-2]), dict(tx_hex=good[:-2] + "ff"),
+                       dict(tx_hex="4f0182fa00"), dict(audits_hex="a0e2"), dict(audits_hex=""),
+                       dict(audits_hex="a1"), dict(tx_abort=True), dict(overflow=True)):
+            with patch.object(self.gate, "_cmd", return_value=dict(reply, **change)):
+                self.assertIsNone(self.gate.submit(order).forwarded)
+        for qty in (-1, 256):
+            with self.assertRaises(ValueError):
+                self.gate.submit(OrderFrame(OP_NEW_ORDER, 1, 130, qty))
+        with self.assertRaises(RuntimeError):
+            self.gate._cmd("SEND_FRAME 4f01820a5801820a -1 0")
+
+    def test_phase_bounds_and_trace_time(self):
+        for op, low in ((OP_NEW_ORDER, 7), (OP_CANCEL, 3)):
+            times = []
+            for phase in (0, 1):
+                self.gate._cmd("LOAD " + self.gate.compiled.image.hex())
+                if phase:
+                    self.gate.advance_us(1 / 60)
+                times.append(self.gate.submit(OrderFrame(op, 1, 130, 10)).lat_clks)
+            self.assertEqual(sorted(times), [low, low + 1])
+        trace = render_port3_waveform([(0, 0), (1, 4), (0, 1)], clock_hz=27000000, truncated=True)
+        self.assertIn("5 clocks = 185 ns @ 27 MHz", trace[0])
+        self.assertIn("TRUNCATED", trace[0])
+        self.assertTrue(trace[1].endswith("____╱╲|"))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

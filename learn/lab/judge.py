@@ -180,9 +180,12 @@ class SpiController:
 
     SETUP = 3
 
-    def __init__(self, board, khz):
+    def __init__(self, board, khz, *, clock_khz=60000):
         self.b = board
-        period = 60000 // khz
+        period = clock_khz // khz
+        if period < 2 * self.SETUP:
+            raise ValueError("SPI period is too short for the controller's setup time")
+        self.reset_clocks = clock_khz // 1000
         self.period = period
         self.low, self.high = period // 2, period - period // 2
 
@@ -192,7 +195,7 @@ class SpiController:
 
     def reset(self):
         self.b.far(P0 | P1 | P3 | P4, P3)
-        self.b.run(60)
+        self.b.run(self.reset_clocks)
         self.begin()
         self.b.run(300)
 
@@ -238,16 +241,25 @@ class SpiController:
 class I2cController:
     """Open drain, with UM10204's minimum times where they are the target's problem."""
 
-    def __init__(self, board, khz):
+    def __init__(self, board, khz, *, clock_khz=60000):
         self.b = board
         self.pulled = 0
-        period = 60000 // khz
+        period = clock_khz // khz
+        self.reset_clocks = clock_khz // 1000
+        rise = board.set_rise(clock_khz)
+
+        def clocks(ns):
+            return (ns * clock_khz + 999999) // 1000000
+
         if khz > 100:
-            self.low, self.setup, self.hold, self.free = 78, 36, 36, 78
-            self.high, self.before, self.after = max(36, period - 78 - 18), 24, 4
+            self.low = self.free = clocks(1300)
+            self.setup = self.hold = clocks(600)
+            self.before, self.after = clocks(400), clocks(60)
         else:
-            self.low, self.setup, self.hold, self.free = 282, 282, 240, 282
-            self.high, self.before, self.after = max(240, period - 282 - 18), 60, 6
+            self.low = self.setup = self.free = clocks(4700)
+            self.hold = clocks(4000)
+            self.before, self.after = clocks(1000), clocks(100)
+        self.high = max(self.hold, period - self.low - rise)
 
     def pull(self, pin, low):
         self.pulled = self.pulled | pin if low else self.pulled & ~pin
@@ -269,7 +281,7 @@ class I2cController:
     def reset(self):
         self.pulled = 0
         self.b.far(P4, 0)
-        self.b.run(60)
+        self.b.run(self.reset_clocks)
         self.b.far(0, 0)
         self.b.run(400)
 
@@ -341,9 +353,9 @@ class I2cController:
 CONTROLLER = {"spi": SpiController, "i2c": I2cController}
 
 
-def play(board, khz, word):
+def play(board, khz, word, *, clock_khz=60000):
     """A word put to whatever is on the board by the judge's own controller, from a reset by nRESET."""
-    control = CONTROLLER[board.bus](board, khz)
+    control = CONTROLLER[board.bus](board, khz, clock_khz=clock_khz)
     control.reset()
     board.clear()
     out = []
@@ -355,12 +367,12 @@ def play(board, khz, word):
 
 # ---- the clone against the truth
 
-def clone(board, image, minimal, khz, pairs=PAIRS):
+def clone(board, image, minimal, khz, pairs=PAIRS, *, clock_khz=60000):
     """Every reachable pair of a true state and a state of the whole chip, and every symbol from each."""
     board.unplug()
     if not board.load(image):
         return {"equal": False, "witness": [], "fault": "the image does not load", "complete": False}
-    control = CONTROLLER[board.bus](board, khz)
+    control = CONTROLLER[board.bus](board, khz, clock_khz=clock_khz)
     control.begin()
     board.clear()
     start = (minimal.start, board.save())
@@ -449,8 +461,11 @@ def judge(board, table, result, rates=None, pairs=PAIRS):
         return report
     if same:
         for khz in rates or (told["serve"] or told["rate"],):
-            found = clone(board, result["image"], minimal, khz, pairs)
+            # Older archived host results predate the 27 MHz profile.
+            clock_khz = told.get("clock_khz", 60000)
+            found = clone(board, result["image"], minimal, khz, pairs, clock_khz=clock_khz)
             found["khz"] = khz
+            found["clock_khz"] = clock_khz
             report["clone"].append(found)
             same = same and found["equal"] and found["complete"]
         report["verdict"] = EXACT if same else WRONG_CLONE

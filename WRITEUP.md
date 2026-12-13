@@ -1,94 +1,311 @@
-# Proteus (`tt_um_mikekovetsky_proteus`) — Competition Write-Up
+# Proteus · What would convince you the replacement works?
 
-**Learn it, become it — a 60 MHz silicon protocol chameleon in 28.8% of 1 mm².**
+*Mike Kovetsky · [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/) · Tiny Tapeout IHP 130 nm CMOS5L · 8×4 tiles*
 
-`proteus` is an open-source, reprogrammable protocol-emulator ASIC for Jane Street's [Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/), targeting Tiny Tapeout's IHP 130 nm CMOS5L (`8×4` tile, ~1.0 mm²) shuttle.
+We give a controller the same job twice. Between runs we replace its peripheral
+with a chip programmed from observations of the first one. The controller keeps
+its code, its clock and its expectations. We compare what it samples, then
+damage the replacement by one bit and ask the controller to catch us.
 
----
+We tried this on two quite different problems. A locked SPI peripheral reveals
+a secret once. A trading venue decides which orders fill when two requests
+arrive together. Both can run as programs on the **same 512-row machine**.
+The host learns the rules. The hardware makes every time-critical decision.
 
-## 1. Architecture Choice & Bake-Off
+| Public experiment | What we kept secret | What we loaded | What the observer compared |
+|---|---|---|---|
+| [Blind SPI swap](examples/blind_swap/) | Unlock sequence, read aliases, message | 109 rows, 3 rules | 3,606 transactions at 6 MHz |
+| [Mystery Exchange](examples/mystery_exchange/) | Two fill schedules and six tie priorities | 261 rows, 3 rules | 12,890 UART events across 2,548 sessions |
 
-Rather than guessing an architecture up front, we built **14 protocol benchmark scenarios** across 8 protocols (UART, SPI, I2C, WS2812B, 1-Wire, PS/2, USB 1.1 Low-Speed, 10BASE-T Ethernet) and raced **three candidate Python simulator architectures** (`bakeoff/`):
+[Open the two offline replays](docs/replays/) to step through the captures.
+These are **simulation results**. The [verification record](#4-verification)
+separates the current RTL from a previous revision that passed physical design.
 
-1. **Table-driven state machine (`cand_table` — selected):** A program is a 512 × 64-bit state table held in two hard `512×32` IHP SRAM macros. On every 60 MHz clock, one SRAM entry selects up to four next states via OR-based bit-splicing (`next = base | cA | cB << 1`), performs up to two pin operations, shifts serial data, steps a 32-bit programmable LFSR/CRC, updates timers/counters (`T`, `N`, `K`, `J`), and moves one byte on the internal bus. Up to **4 machines time-slice the shared datapath** (1 @ 60 MHz, 2 @ 30 MHz, 4 @ 15 MHz).
-2. **PIO-style tiny ISA (`cand_pio`):** Familiar shift/delay loops, but multi-way protocol branches and CRC/line-coding cost extra cycles and code density.
-3. **Event-driven trigger machine (`cand_event`):** Compact on simple edges, but harder to guarantee uniform cycle timing and clean physical timing closure.
+## 1. Why a state table
 
-`cand_table` won on **determinism (zero branch-mispredict jitter)**, **single-cycle multi-way dispatch**, and **predictable SRAM-to-SRAM timing closure at 60 MHz**.
+A 10 Mbit/s Manchester bit gives a 60 MHz machine six clocks. Half a bit gives
+it three. Spending one clock testing the first pin and another testing the
+second can also change the answer to a race. We wanted the programmer to
+say what to observe together and exactly when to act.
 
-### RTL v2 Extensions (Backward-Compatible)
-After closing the initial v1 flow at 60 MHz, we added five compact hardware features (still fitting in **28.8% effective utilization**):
-- **1-clock indexed dispatch & 16-rule masked Byte-Class TCAM (`gate == 3`):** Evaluates shift register `S` against 16 priority-encoded `(val, mask, class)` rules in parallel with the SRAM read (`tcam4`, `tcam8`, `tcam16`, `S[7:4]`, `S[3:0]`, `S[hi:lo]`). Eliminates multi-clock compare trees on opcodes and packet fields.
-- **8.33 ns dual-edge input sampling (`P2.half` / `edge_b`):** A 3-stage `negedge clk` synchroniser in `src/project.v` doubles edge resolution to **120 MHz** on a 60 MHz clock, powering a 3-point deadband DPLL for 10BASE-T Ethernet receive.
-- **4th physical input pin (`in_d`):** Reclaims condition 12 (`rx3`) so SPI/I2C targets and inline gates monitor hardware `nRESET` / kill-switch on `P4` directly in silicon.
-- **32-entry Port-3 hardware pin-change trace buffer (`src/proteus_trace.v`):** Built-in cycle-accurate logic analyzer snooping `P0..P7` with programmable watch mask, arm-on-trigger, and `0xFF` delta heartbeats.
-- **Host-read strobe guard (`src/project.v`):** Ignores stray `rd_strobe` edges when `HAS_BYTE == 0`.
+We wrote [three assemblers and cycle models](bakeoff/) and gave them the
+same fourteen pin-level problems, memory allowance, pad latency and host
+budget. The [PIO design](bakeoff/cand_pio/) expresses serial loops compactly.
+The [event design](bakeoff/cand_event/) attaches actions to triggers.
+We chose the [state table](bakeoff/cand_table/) because simultaneous inputs,
+parallel work and the time of the next decision are explicit in its source.
+Only this candidate went through ASIC implementation.
 
----
+Here is the decision in the [single-order venue](examples/adversarial_exchange/venue.fsm).
 
-## 2. Flagship Novelty: *"Learn It, Become It"* (`learn/`)
+```text
+race:   wait => MATCH & CANCEL: fill | MATCH: fill | CANCEL: cancel
+```
 
-Attaching an undocumented SPI or I2C black-box IC to Proteus's pins turns the chip into a **silicon-accelerated reverse-engineering and cloning engine**:
+Both inputs select a slot in a four-row block. With neither input asserted,
+the machine waits. Changing the destination of just the simultaneous slot
+can reverse the tie. We checked the compiled images. **Only SRAM row 15
+changes.** Both tied runs changed outcome. The other 64 races had identical
+pin traces across the two policies.
 
-1. **Isolated probing through real pins:** A MicroPython-compatible host (`learn/host/`, zero third-party imports, designed for Tiny Tapeout's RP2350) drives Proteus strictly over the Tiny Tapeout nibble link (`learn/lab/jail.py` enforces zero visibility into target internals, verified by `test_isolation.py`).
-2. **Active automaton discovery:** Proteus runs high-speed probe tables; the host infers the device's minimal state machine — discovering undocumented SPI test modes, hidden key commands, hidden I2C registers, secondary I2C addresses, and multi-step unlock sequences — and prints a datasheet-like account (`learn/host/account.py`) with explicit soundness bounds.
-3. **Wire-speed drop-in cloning:** `learn/host/clone_spi.py` compresses 8-bit opcode tables into 1-clock RTL v2 TCAM dispatch plus a shared `wait_cs` subroutine monitoring hardware `nRESET` on `P4`. The resulting standalone image runs on Proteus at **5 MHz and 6 MHz SPI** (and **400 kHz open-drain I2C**), passing **two-chip Icarus replacement** (`learn/lab/replace.py`: unmodified controller talking to real device vs. swapped-in Proteus clone, plus 12 negative controls).
+Two synchronous 512×32 SRAMs supply a 64-bit row every clock. While that row
+drives pins, shifts a bit, updates counters or steps a CRC, the next address
+goes back to the memories. The compiler aligns and sometimes duplicates rows
+to make the branch cheap. A 16-rule masked byte classifier handles wider
+dispatches in the same clock budget. One busy machine gets all 60 million
+turns per second. Four share the port at 15 million each. A large decision
+tree can run out of rows. A fast program can run out of turns.
 
----
+The [architecture](docs/architecture.md) explains the feedback path. The
+[programming guide](docs/programming.md) works through a complete UART and
+shows how to count those turns.
 
-## 3. Domain Showcase: Proteus × Qubx 60 MHz Inline Hardware Risk Gate
+## 2. Can the controller tell we swapped its peripheral?
 
-To demonstrate multi-machine concurrency, 1-clock TCAM dispatch, `P4` hardware interrupts, and Port-3 observability on a real-world workload, [`examples/qubx_risk_gate/`](examples/qubx_risk_gate/) compiles two concurrent state machines (**127 / 512 SRAM entries, 24.8%, 1,061-byte image**) onto unmodified Proteus RTL v2, paired with a pluggable pre-trade `OrderGate` interface for [xLydianSoftware/Qubx](https://github.com/xLydianSoftware/Qubx):
+A referee chooses a device and records a salted commitment. A restricted
+[learner process](learn/lab/jail.py) can issue probes and read responses.
+The lab keeps the fixture and its answers outside that interface. We freeze
+the recovered model, program and evidence before revealing the secret.
+A reviewer can keep the receipt digest and replay the hardware comparison.
 
-- **Machine 0 (`risk_gate`):** Parses 4-byte binary Mini-OUCH frames on `P0` (`3 Mbaud` @ 60 MHz), classifies opcodes in **1 clock** via TCAM (`'O'` NewOrder, `'X'` Cancel, `'H'` Heartbeat, or immediate `BAD_OPCODE` drop), enforces a **1-clock fat-finger guard** (`QTY >= 128` via `S[7:4]`), enforces a hardware token-bucket rate limiter on NewOrders while **always letting safety-critical Cancels bypass**, and monitors physical `KILL_N` (`P4`) pre-frame and on every transmitted bit.
-- **Machine 1 (`rl_timer`):** Independent 16-bit hardware window clock pulsing inter-machine semaphore `P5` every `400 µs`.
-- **Measured on unmodified Proteus RTL v2 (Verilator, 60 MHz):**
-  - `NewOrder` wire-to-wire turnaround: **150.0 ns (9 clocks)**, **0.0 ns jitter** (`p50 == p99 == max`)
-  - `Cancel` bypass turnaround: **83.3 ns (5 clocks)**, **0.0 ns jitter**
-  - Mid-packet physical `P4` kill-switch cutoff: TX severed and `ALERT_KILL` asserted in **6 clocks (100.0 ns)** including 2-flop input synchroniser, captured live in the **Port-3 hardware logic analyzer**.
+```sh
+source ~/oss-cad-suite/environment
+LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --exhaustive
+```
 
----
+On the [public device](examples/blind_swap/example.json), send `0F`, `30`
+and `96` under three separate chip selects. Send `83` followed by eight dummy
+bytes under the next select. The reply is `FF` followed by `PROTEUS!`.
+Try the same read again and every byte is `FF`. Sixteen read opcodes work.
+The host found the aliases, the path to the unlocked mode and the destructive
+read. The compiled image runs without the learner.
 
-## 4. Verification Methodology & Exact Measured Evidence
+Two routes led to the same **901 bytes**. The fast profile spent 3,328 queries
+and assumed that reads visible at reset distinguish all persistent modes,
+with at most eight response bytes and constant padding. The general byte
+learner spent 64,389 queries. It also works when a later transaction is
+needed to distinguish two histories. Both rely on reset and a finite search
+budget. A device can hide behavior beyond the explored sequences.
 
-All figures below are measured on `proteus` RTL v2 (`src/` frozen and unmodified after sign-off):
+We tested every opcode in every persistent mode. We also walked the reachable
+product of the fixture and RTL replacement at the chosen 6 MHz phase.
+That reached 809 pairs and checked 206,674 transitions and resets. Removing
+the target failed the replay. Flipping one image bit changed the first
+message byte from `50` to `51` hex. The controller caught it on transaction 5.
 
-| Verification Layer | Result | Scope & Evidence |
+### A second controller and a real timing limit
+
+Run `LEARN_JOBS=2 python3 -m learn swap` for a [separate flash experiment](learn/).
+The shipped SPI controller sends `06`, then `5E`, then reads `05 00`. The
+hidden mode answers `FF 80`. The learned 51-state model took 204 rows and
+eight classifier rules at 5 MHz. All 29 scripted transactions matched after
+the swap. Three negative controls failed as intended. Another build passed
+at 6 MHz. The 10 MHz comparison fails. Our I²C replacements run at 400 kHz.
+
+The latest SPI clone handles a reset while selected, even if SCK stops.
+`guard_c` forces logical CS inactive until reset and CS are both released.
+We swept reset offsets through a byte with the clock stopped and running.
+Testing shorter gaps exposed a second constraint. Six deselected clocks
+and five clocks from selection to the first rising edge could leave MISO
+floating on the first bit. The [image's timing contract](learn/#reset-and-timing)
+now covers the entire frame. At 60 MHz the public clone needs two clocks
+after the last SCK fall, ten deselected and ten from selection to the
+first rising edge. Bytes under one selection still run at 6 MHz.
+
+## 3. What if the peripheral is an exchange?
+
+A buy can fill just as a cancel arrives. A retry can deliver the same event
+twice. Equal quantities can also mean two genuine fills. We wanted a client
+test that could control the first problem to the clock and distinguish the
+other two from the wire history.
+
+```sh
+make -C examples/mystery_exchange demo
+make -C examples/mystery_exchange replay
+```
+
+The [venue](examples/mystery_exchange/rtl/venue.sv) starts with two 100-share
+buys. Each fills in three pieces. There are 82,944 possible combinations of
+sizes and tie rules. A stock Proteus UART program decodes the fixture’s
+sampled replies through a digital simulation bridge. The [same classification
+tree](learn/host/learner.py) used for SPI gets six inputs, covering either
+order and a cancel one clock early, tied or one clock late. It sees one
+opaque reply byte per race.
+
+From 1,390 queries and 5,589 replies the learner inferred 16 states. The
+[compiler](examples/mystery_exchange/silicon.py) consumes those transitions.
+The replacement stores progress in its program counter and uses a separate
+register for the specified resend operation. A second Proteus supplies the
+race edges. The host never chooses the winner.
+
+![The second race ends at 40 shares on a tie and 80 shares if the cancel arrives one clock later.](docs/img/one-clock.svg)
+
+On the public card, order 1 fills in clips of 40, 40 and 20. The cancel wins
+the second tie. On the late path the wire tells this story.
+
+| Byte in hex | What changed | Position |
+|---|---|---:|
+| `24` | First execution buys 40 | 40 |
+| `44` | A new revision buys another 40 | 80 |
+| `44` | The venue resends the same execution | 80 |
+| `72` | The last 20 are canceled | 80 |
+
+**How do we check the next state?** After a race, cancel both outstanding
+balances. The two answers uniquely identify each of the 16 states. The
+revealed arithmetic model agrees on 96 transitions, and the distinguishing
+answers establish minimality for the six-input model. In RTL we tried every
+state, both orders and all 33 offsets from −16 to +16 clocks, with and
+without a resend. Of 1,056 combinations, 960 use offsets withheld from the
+learner. Flipping bit 32 in row 165 produced a well-framed but incorrect `25`.
+
+**Can we break a client?** We captured every nonempty history through three
+actions, including resends, and replayed the shortest failure for each of
+four planted faults on both circuits. Deduplicating by size loses 40 shares
+in the example. Booking every event adds 40. The other two faults count only
+the first execution or share one revision number between orders.
+
+We also replayed all 399 histories through [Qubx 5.9.0](examples/mystery_exchange/#offline-qubx)
+offline. Positions and deals were correct in both notification orders. With
+the fill delivered before the stale-cancel rejection, a resend changed order
+status in 40 histories. Reversing the notifications produced zero such
+changes. Varying event timestamps independently of delivery order preserved
+that result. All 1,596 combinations had the expected position. This
+observation depends on the adapter and the account reducer.
+It establishes neither an upstream defect nor a market frequency.
+
+### Where a decision becomes irrevocable
+
+The [single-order exchange](examples/adversarial_exchange/) isolates the race.
+The verdict appears four clocks after the first pad edge, including input
+synchronization. Serial reporting comes later. In a separate exposure check,
+two buys of 60 each pass a per-order check before either fills. Reserving
+pending buys keeps exposure at 60 under a 100-share cap.
+
+The [two-machine order gate](examples/qubx_risk_gate/) brings the same
+question to a serial link. Interrupting a UART byte can leave a receiver
+with a valid but altered order. We made the four data bytes tentative. A
+fifth byte commits the order after the final kill check. At kill offset 700
+the receiver sees `4F 01 82` and a framing error. The next cancel succeeds
+after rearming. The test covers 1,024 offsets during transmission. A separate
+receive test found that releasing a kill after acknowledgment could revive
+the same request. The gate now drains that frame and rejects it even if
+the input has already rearmed. It charges a successful order to the refill
+interval containing the commit byte's start. A later kill cannot recall it.
+
+## 4. Verification
+
+We compared the core with its cycle model for **3,054,352 clocks**. Then
+we deliberately changed the RTL in 23 ways. Every change broke the comparison.
+For example, connecting input C to B’s pin changed the SPI target’s output
+enable on step 3. A FIFO that mishandled simultaneous push and pop survived
+until step 158,511 of a 1-Wire trace. The mutation runner requires both
+a mismatch witness and a completed comparison summary. A corrupt input
+file or a simulator crash fails the run.
+
+A model and compiler can agree on a mistaken convention. We also check the
+complete pins against separate decoders and six tests with third-party UART,
+SPI and I²C drivers. The current 130 pin tests pass on both simulators and
+the mapped pre-layout netlist. One older I²C test has a conflicting command
+definition, explained below.
+
+See the [test guide](test/) for prerequisites, including the IHP cell models
+and the optional Qubx environment. The recorded commands assume the repository
+root with the OSS CAD Suite active.
+
+<!-- verification:begin -->
+Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools were OSS CAD Suite 2026-11-16 on macOS arm64. Protocol simulations target 60 MHz unless stated.
+
+| Check | Observed result | Reproduce from the repository root |
 |---|---|---|
-| **IHP 130 nm GDS Sign-off** | **PASS @ 60 MHz** | 28.8% effective util, **+3.5512 ns** slow setup WS, **+0.0997 ns** fast hold WS, **0** DRC / LVS / antenna / slew / cap / setup / hold violations in all 3 corners ([run 45097155765](https://github.com/MikeKovetsky/proteus/actions/runs/45097155765)) |
-| **Tiny Tapeout KLayout Precheck** | **PASS** | `Precheck passed for tt_um_mikekovetsky_proteus.gds!` |
-| **Routed Gate-Level Simulation** | **130 / 130 PASS** | `FAIL=0, SKIP=0` on extracted IHP 130 nm CMOS5L netlist (`gl_test`) |
-| **Independent 3rd-Party Oracles** | **6 / 6 PASS** | Unmodified `cocotbext-uart` 0.1.4, `cocotbext-i2c` 0.1.2, `cocotbext-spi` 0.6.2 (`test/oracle/`, [run 45097155470](https://github.com/MikeKovetsky/proteus/actions/runs/45097155470)) |
-| **Golden-Model Lockstep & Mutants** | **323 / 323 traces, 21 / 21 mutants** | 3,050,238 clocks cycle-identical between Python model and Verilator RTL; all 21 planted RTL mutants killed (`make -C test mutants`) |
-| **Reset Proof (R4)** | **2,105 / 2,105 async-reset FFs** | Yosys generic synthesis check verifies every synthesized flop resets asynchronously via `rst_n` (`test/synth/generic.ys`) |
-| **Learn-It, Become-It Suite** | **82 / 82 PASS** | 5 MHz & 6 MHz SPI Flash TCAM + `P4` `nRESET`, 400 kHz I2C clones, 2-chip Icarus replacement, 12 negative controls, jail isolation, MicroPython syntax (`make -C test/learn`) |
-| **Compiler, Bake-off & Flow Suites** | **68 / 68, 14 / 14, 50 / 50** | Compiler unit + fuzz checks, all 14 bake-off benches, flow/config checks, 0 Verilator lint warnings |
-| **Tang Nano 9K FPGA Port** | **PASS @ 27.00 MHz** | Open-source Gowin `yosys` + `nextpnr-himbaechel` + `gowin_pack`: `Fmax = 28.75 MHz`, 3,722/8,640 LUT4 (43%), 2,270/6,480 DFF (35%), 8/26 BSRAM (30%), 0 errors (`fpga/tang_nano_9k/`) |
-| **Qubx Risk Gate & Pico 2 Host** | **4 / 4 + 2 / 2 PASS** | `make -C examples/qubx_risk_gate test` + `python3 fpga/tang_nano_9k/test_pico2_host.py` |
+| RTL pin tests on Icarus and Verilator | 130/130 on each | `make -C test parallel SIM=icarus`<br>`make -C test parallel SIM=verilator` |
+| Mapped IHP netlist before layout | 130/130 | `make -C test parallel GATES=yes` |
+| Ethernet phase sweep and recovery on Icarus and Verilator | 596/596 on each | `make -C test eth-phase PHASE_SIM=icarus`<br>`make -C test eth-phase` |
+| I2C direct and repeated-START reads | 4/4 | `make -C test i2c-commands` |
+| Historical v1 gap suite | 4/5, conflicting I2C command | `cd test && make -B COCOTB_TEST_MODULES=known_gaps` |
+| Independent UART, SPI and I2C oracles | 6/6 | `cd test/oracle && make -B` |
+| Learner and replacement | 100/100, including 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
+| Public blind SPI rehearsal | 3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected | `LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive` |
+| Lockstep and mutation | 324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression | `make -C test mutants` |
+| Trace buffer | 8/8 including live mask changes | `make -C test trace` |
+| Compiler | 73/73 including final input-map checks | `python3 -m bakeoff.cand_table.test_compiler` |
+| Classifier through the host pins | 3/3 widths, 768/768 byte comparisons | `LEARN_JOBS=2 python3 -m unittest discover -s test -p 'test_classifier.py'` |
+| Golden model | 14/14 benches | `python3 -m bakeoff.run --candidate cand_table --strict` |
+| Harness and model self-check | 191/191 and model OK | `python3 -m bakeoff.harness.selftest`<br>`python3 -m bakeoff.cand_table.selfcheck` |
+| Flow scripts | 53/53 including slack, build configuration and replay errors | `python3 -m unittest discover -s test/flow` |
+| RTL lint | 0 warnings | `make -C test lint` |
+| Reset and synthesis | 2,114 asynchronous reset connections, 2 SRAMs, 9.542 ns estimated decision path before wires | `make -C test/synth generic ihp timing` |
+| Tang Nano 9K | 27 MHz target met, 28.12 MHz routed estimate | `make -C fpga/tang_nano_9k bitstream` |
+| Pico 2 host mocks | 5/5 | `python3 fpga/tang_nano_9k/test_pico2_host.py` |
+| Qubx order gate | 10/10 including 1,024 TX kill offsets, 400 RX kill timings and refill boundaries | `make -C examples/qubx_risk_gate test` |
+| Adversarial Exchange | 34/34 including 132 distinct two-chip schedules, four reproduced witnesses and an Icarus oracle with 134 races and six rejects | `make -C examples/adversarial_exchange test demo replay` |
+| Offline Qubx 5.9.0 account replay | 5/5 and 132/132 captured sessions matched across 396 events. Use the separate Python environment in the exchange guide after the demo | `make -C examples/adversarial_exchange qubx QUBX_PYTHON=$qubx_env/venv/bin/python` |
+| Mystery Exchange | 36/36. Original and replacement matched 12,890 UART events in the public challenge. Four shortest failing histories reproduced | `make -C examples/mystery_exchange test demo replay` |
+| Two-order Qubx 5.9.0 replay | 7/7. Correct positions in 1,596 combinations of 399 histories, two delivery orders and two timestamp orders. Status changed on replay in 40 vs 0 histories | `make -C examples/mystery_exchange qubx QUBX_PYTHON=$qubx_env/venv/bin/python` |
 
-### Protocol Coverage (All 5 v1 Gaps Closed)
-- **UART:** 9600, 115200, 921600, and 3,000,000 baud (TX & RX), plus worked 8E1 example (`docs/examples/`).
-- **SPI:** Controller modes 0, 1, 2, 3; Target mode 0 (plus learned 5–6 MHz v2 TCAM targets with `nRESET`).
-- **I2C:** 100 kHz & 400 kHz open-drain controller (write, repeated-START write-then-read, plain read via `addr | 0x80`, NACK/stuck-bus detection), plus learned 400 kHz open-drain targets.
-- **10BASE-T Ethernet:** On-chip Manchester TX/RX, CRC-32, 16.0 ms Normal Link Pulses (`gap_eth10_link_pulses` closed), and 8.33 ns 3-point deadband DPLL passing IEEE 802.3 ±13.5 ns jitter + ±400 ppm drift (`gap_eth10_rx_jitter` closed).
-- **USB 1.1 Low-Speed:** On-chip NRZI coding, bit stuffing/unstuffing, CRC-5/CRC-16, and 1-byte ACK/NAK/STALL/NYET handshakes.
-- **Additional:** 1-Wire, PS/2 RX, WS2812B LED TX, and 4-byte binary Mini-OUCH risk gate.
+**Earlier ASIC layout** at [`2cae77c`](https://github.com/MikeKovetsky/proteus/actions/runs/45129121090). 28.8% effective utilization, +3.5512 ns slow setup and +0.0997 ns fast hold at 60 MHz. Precheck and 130/130 routed functional tests passed. DRC, LVS, antenna, setup, hold, slew and capacitance checks passed. OpenSTA reported 150 maximum-fanout warnings per corner.
+<!-- verification:end -->
 
----
+The earlier utilization measures placement **within the allocated 8×4 tiles**.
+The current SPI reset guard and sticky trace-truncation flag need a new
+layout, precheck and routed simulation. The local [mapped netlist](test/README.md#gate-level-simulation)
+uses functional IHP models with zero delay. The reset check follows each
+flop’s asynchronous reset to the synchronizer and catches a disconnected
+reset. The loader writes the SRAMs before RUNNING. Exhaustive reset
+convergence remains open.
 
-## 5. Honest Limits & Remaining Work Before Final Tape-Out
+The [snapshot](docs/verification.json) drives the table. CI runs
+`python3 test/evidence.py --check` to check the RTL fingerprint and rendered
+text. Run the listed commands to reproduce the measurements.
 
-1. **Physical hardware bring-up pending shipping:** The Tang Nano 9K FPGA bitstream (`fpga/tang_nano_9k/build/proteus_tang9k.fs`) and Pico 2 MicroPython host firmware (`fpga/tang_nano_9k/pico2_host.py`) are built and verified in PnR/unit tests, while physical boards (Tang Nano 9K, Pico 2, W25Q32, LM75A) are currently in transit for live breadboard verification and video capture.
-2. **OpenSTA max-fanout warnings:** 150 clock-tree leaf fanout warnings (`clkbuf_leaf_*` fanout 15–17 vs. limit 8) remain in OpenSTA; they do not cause setup, hold, slew, capacitance, DRC, LVS, or precheck violations.
-3. **Blind "stranger test" not yet run:** Held-out protocols (CAN, JTAG, SWD) exist outside the repo and have not yet been executed against `proteus`.
-4. **Gate-level sim uses zero-delay functional netlist:** Post-PnR timing closure is verified by OpenSTA across all three corners on extracted parasitics, while `gl_test` runs functional simulation on the routed netlist.
+### A demanding case for each part of the machine
 
----
+* **Clock recovery.** The 136-row [10BASE-T receiver](bakeoff/cand_table/programs/eth10_rx.fsm)
+  observes both phases of the clock. The [phase sweep](test/test_eth_phase.py)
+  sends 60 bytes plus FCS at 17 offsets, five drift values through ±400 ppm
+  and seven waveforms with up to ±13.5 ns edge displacement. A separate case
+  checks recovery after an idle pulse and missing FCS. TX generates idle link
+  pulses. These are digital tests. Ethernet compliance remains untested.
+* **Line coding.** The low-speed USB examples implement NRZI, bit stuffing,
+  data CRC-16 and ACK, NAK and STALL handshakes. Token CRC-5 is outside their scope.
+* **Command compatibility.** At 100 and 400 kHz the I²C command `50 00 01`
+  sends address+W and a repeated START. `D0 00 01` requests a direct read.
+  One frozen v1 test expects a direct read for the first command, in conflict
+  with scenario 7. We kept the failing case and added [paired wire tests](test/test_i2c_commands.py).
+* **Reuse.** The [programs](docs/info.md#the-programs) also cover four UART
+  rates through 3 Mbaud, SPI controller modes 0–3, mode 0 targets, 1-Wire,
+  PS/2 receive and WS2812B transmit.
 
-## 6. How AI Tools Were Used
+## 5. What would make the evidence stronger?
 
-This project was developed by Mike Kovetsky (co-founder of [xLydianSoftware](https://github.com/xLydianSoftware)) with extensive AI assistance (Claude Code / Opus / Fable and Google Antigravity / Gemini), using **tests and adversarial reviews as hard gates**. A complete dated engineering log is maintained in [notes/ai-usage.md](notes/ai-usage.md).
+A hidden setting still belongs to a family we designed. Another designer’s
+device, an unseen protocol and a physical controller swap are the next tests
+of generality. The [first frozen host](learn/results/families.jsonl)
+made 106 exact copies, refused 15 devices and missed behavior in 39.
+Seven misses involved an ordinary bank switch that became visible only
+on a later read. A general warning accompanied correct and incorrect copies.
+The controller swap gives us a separate way to catch wrong answers. These 160 cases are now development data. The [archive](learn/lab/families.py)
+pins their seed and checks the historical host.
 
-In summary:
-- **Human decisions:** Architecture selection from the 3-candidate bake-off, RTL v2 scope and novelty direction (*"Learn it, become it"*), project naming (`proteus`), Tang Nano 9K FPGA hardware selection, and the xLydian `Qubx` pre-trade hardware risk-gate integration.
-- **AI execution & adversarial review:** AI agents drafted the bake-off harness and candidates, RTL, compiler, `learn/` engine, independent third-party `cocotbext` oracle suite, LibreLane floorplan/slew fixes, FPGA port, and documentation. Separate fresh reviewer agents (given diffs and requirements without builder rationales) repeatedly caught lenient tests, compiler bugs, and electrical/flow issues — and every claim in this write-up is backed by reproducible commands in CI and locally.
+Check the [GDS run for the candidate commit](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
+and review its timing and fanout reports. Bring up the
+[Pico 2 and Tang Nano 9K](fpga/tang_nano_9k/WIRING.md), measure timing and
+repeat the swap on real pins. Human review and competition submission remain
+open. No results here come from a physical board or fabricated silicon.
+
+## 6. How we used AI
+
+Mike Kovetsky chose the architecture, the learning direction, the scope of
+RTL v2, the board and the Qubx integration. Claude Code, Opus, Fable, Gemini
+via Antigravity and OpenAI Codex contributed code, tests, reviews and writing.
+The [dated engineering log](notes/ai-usage.md) records the work and corrections.
+
+Agents built the simulator candidates, RTL, compiler, learning lab, protocol
+oracles, physical design changes, FPGA port and documentation. Separate
+reviewers worked from requirements and diffs. They found permissive tests,
+compiler defects and physical design issues. Later reproductions exposed
+the UART abort, Ethernet phase, selected SPI reset, trace overflow and
+archived benchmark problems. The [pre-submission review](notes/pre-submission-review.md)
+led to new pin-timing, order-authorization and verification regressions.
+We kept the failed controls, the conflicting
+I²C expectation and the revision boundaries visible so a reader can check
+the scope of each result.

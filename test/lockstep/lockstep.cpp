@@ -7,6 +7,8 @@
 // signal, what the model gave and what the RTL gave.
 //
 //   lockstep FILE.trace [FILE.trace ...]
+// Exit 0 for agreement, 1 for a completed comparison with mismatches,
+// and 2 for a bad invocation or unreadable/malformed trace input.
 //
 // One model step is one rising edge. The core is reset, the trace's image goes in through the loader one
 // byte per clock, and step 0 is the first edge after `running` rises. Before step k's edge the pins are
@@ -34,7 +36,7 @@ struct Event {
 struct Trace {
   std::string name;
   std::vector<uint8_t> image;
-  std::vector<uint8_t> steps;  // pins, out, oe
+  std::vector<uint8_t> steps;  // pins, half, out, oe
   std::vector<Event> events;
   uint32_t overflow_step = 0xFFFFFFFFu;
 };
@@ -49,10 +51,12 @@ class Reader {
     uint8_t chunk[65536];
     size_t n;
     while ((n = std::fread(chunk, 1, sizeof chunk, f)) > 0) data_.insert(data_.end(), chunk, chunk + n);
+    bad_ = std::ferror(f) != 0;
     std::fclose(f);
   }
   bool ok() const { return !bad_; }
   bool empty() const { return data_.empty(); }
+  bool finished() const { return ok() && pos_ == data_.size(); }
   uint32_t u32() {
     if (pos_ + 4 > data_.size()) return fail();
     uint32_t v = data_[pos_] | data_[pos_ + 1] << 8 | data_[pos_ + 2] << 16 | (uint32_t)data_[pos_ + 3] << 24;
@@ -95,14 +99,16 @@ bool read_traces(const char *path, std::vector<Trace> &out) {
   if (r.empty()) return false;
   std::vector<uint8_t> magic = r.bytes(4);
   if (magic.size() != 4 || std::memcmp(magic.data(), "PETR", 4) != 0) return false;
-  if (r.u32() != 1) return false;
+  if (r.u32() != 2) return false;
   uint32_t count = r.u32();
+  if (count == 0) return false;
   for (uint32_t i = 0; i < count && r.ok(); i++) {
     Trace t;
     std::vector<uint8_t> name = r.bytes(r.u16());
     t.name.assign(name.begin(), name.end());
     t.image = r.bytes(r.u32());
-    t.steps = r.bytes(3 * (size_t)r.u32());
+    t.steps = r.bytes(4 * (size_t)r.u32());
+    if (t.name.empty() || t.image.empty() || t.steps.empty()) return false;
     uint32_t n_events = r.u32();
     for (uint32_t e = 0; e < n_events && r.ok(); e++) {
       Event ev;
@@ -110,13 +116,18 @@ bool read_traces(const char *path, std::vector<Trace> &out) {
       ev.kind = r.u8();
       ev.ch = r.u8();
       ev.value = r.u8();
-      r.u8();
+      if (r.u8() != 0 || ev.step >= t.steps.size() / 4 ||
+          (!t.events.empty() && ev.step < t.events.back().step) ||
+          ev.kind > K_POP_NONE || (ev.kind == K_CAN_PUSH && ev.value > 1) ||
+          (ev.kind <= K_PUSH ? (ev.ch != 0 && ev.ch != 3) : (ev.ch != 1 && ev.ch != 2)))
+        return false;
       t.events.push_back(ev);
     }
     t.overflow_step = r.u32();
+    if (t.overflow_step != 0xFFFFFFFFu && t.overflow_step >= t.steps.size() / 4) return false;
     out.push_back(std::move(t));
   }
-  return r.ok();
+  return r.finished();
 }
 
 class Dut {
@@ -197,11 +208,11 @@ Mismatch replay(Dut &dut, const Trace &t, uint64_t &compared) {
   if (dut->pin_out != 0 || dut->pin_oe != 0)
     MISMATCH("before step 0: out %02x oe %02x, expected 00 00", dut->pin_out, dut->pin_oe);
 
-  size_t n_steps = t.steps.size() / 3;
+  size_t n_steps = t.steps.size() / 4;
   size_t e = 0;
   for (size_t k = 0; k < n_steps; k++) {
-    dut->pins = t.steps[3 * k];
-    dut->pins_half = t.steps[3 * k];
+    dut->pins = t.steps[4 * k];
+    dut->pins_half = t.steps[4 * k + 1];
     dut->h_push0 = dut->h_push3 = dut->h_pop1 = dut->h_pop2 = 0;
     size_t first = e;
     while (e < t.events.size() && t.events[e].step == k) {
@@ -213,15 +224,12 @@ Mismatch replay(Dut &dut, const Trace &t, uint64_t &compared) {
         } else if (ev.ch == 3) {
           dut->h_push3 = 1;
           dut->h_data3 = ev.value;
-        } else {
-          MISMATCH("step %zu: the model took a host push on channel %d", k, ev.ch);
         }
       } else if (ev.kind == K_POP || ev.kind == K_POP_NONE) {
         if (ev.ch == 1) dut->h_pop1 = 1;
         if (ev.ch == 2) dut->h_pop2 = 1;
       }
     }
-    if (e < t.events.size() && t.events[e].step < k) MISMATCH("trace events out of order at step %zu", k);
     dut.settle();
 
     // The host's answers, as the model gave them right after step k.
@@ -243,14 +251,13 @@ Mismatch replay(Dut &dut, const Trace &t, uint64_t &compared) {
 
     dut.edge();
     compared++;
-    uint8_t want_out = t.steps[3 * k + 1], want_oe = t.steps[3 * k + 2];
+    uint8_t want_out = t.steps[4 * k + 2], want_oe = t.steps[4 * k + 3];
     if (dut->pin_out != want_out) MISMATCH("step %zu: out expected 0x%02x got 0x%02x", k, want_out, dut->pin_out);
     if (dut->pin_oe != want_oe) MISMATCH("step %zu: oe expected 0x%02x got 0x%02x", k, want_oe, dut->pin_oe);
     int want_overflow = t.overflow_step != 0xFFFFFFFFu && k >= t.overflow_step;
     if (dut->overflow != want_overflow)
       MISMATCH("step %zu: overflow expected %d got %d", k, want_overflow, dut->overflow);
   }
-  if (e != t.events.size()) MISMATCH("%zu host events after the last step", t.events.size() - e);
   return m;
 }
 
@@ -267,9 +274,8 @@ int main(int argc, char **argv) {
   for (int a = 1; a < argc; a++) {
     std::vector<Trace> traces;
     if (!read_traces(argv[a], traces)) {
-      std::printf("FAIL %s: cannot read the trace file\n", argv[a]);
-      failed_traces++;
-      continue;
+      std::fprintf(stderr, "ERROR %s: cannot read the trace file or invalid trace data\n", argv[a]);
+      return 2;
     }
     uint64_t file_steps = 0;
     int file_failed = 0;
@@ -280,7 +286,7 @@ int main(int argc, char **argv) {
       total_traces++;
       if (m.found) {
         file_failed++;
-        std::printf("FAIL %s: %s\n", t.name.c_str(), m.text);
+        std::printf("MISMATCH %s: %s\n", t.name.c_str(), m.text);
       }
     }
     failed_traces += file_failed;

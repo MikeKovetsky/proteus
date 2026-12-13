@@ -1,4 +1,10 @@
-# Decision for Mike: landing the pin tests and the program fixes
+# Decision record · Landing the pin tests and program fixes
+
+This page preserves the original questions, answers and follow-up corrections
+from November 2026. Its counts refer to the programs under review at that time.
+Use the [current command reference](../docs/info.md#the-programs) for host
+behavior and the [I²C compatibility note](../test/README.md#the-historical-i2c-conflict)
+for the remaining frozen-test disagreement.
 
 Written by the main session on 2026-11-22. Mike answered it twice that morning, and the corrections made since are
 marked as such.

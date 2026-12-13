@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 370" width="1060" height="370"
+     role="img" aria-labelledby="title desc">
+  <title id="title">One clock changes the fill</title>
+  <desc id="desc">Public Mystery Exchange simulation, second race on order one. MATCH rises at clock 32.
+  CANCEL at 32 wins the tie and cancels the remaining 60 shares. CANCEL at 33 loses and a further 40 shares
+  fill. In both captures ARMED falls at 36 and UART TX starts at 39. Clock zero is the rising edge of ARMED.</desc>
+  <!-- Public example.json, report.json fork[16][1] and fork[17][1]. One clock = 54 units. -->
+  <style>
+    text { font: 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #e4edf6 }
+    .mini { font: 600 14px ui-monospace, "SFMono-Regular", Consolas, monospace; letter-spacing: 1px; fill: #a8bfd5 }
+    .name { font-size: 20px; font-weight: 600 }
+    .value { font-size: 29px; font-weight: 650 }
+    .edge { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3 }
+    .match { stroke: #67ead2 }
+    .cancel { stroke: #ffc475 }
+    .tick { fill: #a8bfd5; font-size: 15px }
+  </style>
+  <rect width="1060" height="370" rx="18" fill="#0d1b2a"/>
+  <text x="30" y="37" class="mini">MYSTERY EXCHANGE  /  ORDER 1</text>
+  <text x="1030" y="37" text-anchor="end">40 of 100 shares filled before this race</text>
+  <path d="M30 58H1030 M30 205H1030" stroke="#34475c"/>
+  <path d="M324 92H378V309H324Z" fill="#ffc475" fill-opacity=".08"/>
+  <path d="M270 92V309M324 92V309M378 92V309M432 92V309M486 92V309M540 92V309M594 92V309M648 92V309M702 92V309"
+        stroke="#395166" stroke-dasharray="3 5"/>
+  <g text-anchor="middle">
+    <text x="270" y="82" class="tick">31</text><text x="324" y="82">32</text>
+    <text x="378" y="82">33</text><text x="432" y="82" class="tick">34</text>
+    <text x="486" y="82" class="tick">35</text><text x="540" y="82" class="tick">36</text>
+    <text x="594" y="82" class="tick">37</text><text x="648" y="82" class="tick">38</text>
+    <text x="702" y="82" class="tick">39</text>
+  </g>
+  <text x="30" y="82" class="mini">CLOCK</text>
+  <text x="30" y="136" class="name">Tie</text>
+  <text x="30" y="160" class="tick">Same edge</text>
+  <text x="30" y="249" class="name">Late cancel</text>
+  <text x="30" y="273" class="tick">+16.67 ns</text>
+  <g text-anchor="end">
+    <text x="245" y="124">MATCH</text><text x="245" y="170">CANCEL</text>
+    <text x="245" y="237">MATCH</text><text x="245" y="283">CANCEL</text>
+  </g>
+  <path d="M270 130H324V106H722 M270 243H324V219H722" class="edge match"/>
+  <path d="M270 176H324V152H722 M270 289H378V265H722" class="edge cancel"/>
+  <g fill="#ffc475"><circle cx="324" cy="152" r="5"/><circle cx="378" cy="265" r="5"/></g>
+  <path d="M540 92V309" stroke="#c1cedb" stroke-opacity=".8"/>
+  <text x="775" y="135" class="value">40 shares bought</text>
+  <text x="775" y="165" style="fill:#ffc475">0x56  ·  Cancel remaining 60</text>
+  <text x="775" y="248" class="value">80 shares bought</text>
+  <text x="775" y="278" style="fill:#67ead2">0x44  ·  Fill another 40</text>
+  <path d="M30 318H1030" stroke="#34475c"/>
+  <text x="30" y="349" class="tick">Clock 0  ·  ARMED rises</text>
+  <text x="540" y="349" class="tick" text-anchor="middle">36  ·  Decision</text>
+  <text x="1030" y="349" class="tick" text-anchor="end">39  ·  UART start bit</text>
+</svg>

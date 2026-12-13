@@ -26,6 +26,9 @@ jobs:
       - name: Test the layout flow's scripts
         run: python3 -m unittest discover -s test/flow -v
 
+      - name: Verify the measured RTL fingerprint and results table
+        run: python3 test/evidence.py --check
+
       - name: Run tests
         run: |
           cd test
@@ -102,3 +105,40 @@ jobs:
       - name: Lockstep and its planted bugs
         if: ${{ !cancelled() }}
         run: make -C test mutants
+
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The historical learner is archived from a digest-checked ancestor.
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          version: '2026-11-16'
+      - run: pip install -r test/requirements.txt
+      - name: Reset connectivity and trace boundaries
+        run: |
+          make -C test/synth generic
+          make -C test trace
+          make -C test i2c-commands
+          LEARN_JOBS=2 python3 -m unittest discover -s test -p 'test_classifier.py'
+      - name: Pico host and order gate
+        run: |
+          python3 fpga/tang_nano_9k/test_pico2_host.py
+          make -C examples/qubx_risk_gate test
+      - name: Adversarial exchange and independent wire oracle
+        if: ${{ !cancelled() }}
+        run: LEARN_JOBS=2 make -C examples/adversarial_exchange test demo replay
+      - name: Learn a private exchange and verify its replacement
+        if: ${{ !cancelled() }}
+        run: LEARN_JOBS=2 make -C examples/mystery_exchange test
+      - name: Ethernet phase and polarity
+        run: make -C test eth-phase PHASE_SIM=icarus
+      - name: Learner and two-chip replacement
+        if: ${{ !cancelled() }}
+        run: LEARN_JOBS=2 make -C test/learn

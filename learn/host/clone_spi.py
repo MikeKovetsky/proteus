@@ -21,7 +21,8 @@ first bit needs SCK low for LOW clocks. `period` turns that into the fastest rat
 S is cleared where the machine waits for CS, so a waiting machine's registers hang on its state and little
 else. The judge in learn/lab can then visit every one of them.
 
-The fourth input D (RTL v2) watches nRESET on P4 while waiting for CS (and when halted), returning to state 0."""
+The C guard makes a low D (P4) look like deselect even with SCK stopped. It holds C high until
+physical deselect after reset. The wait, exit and halt paths take the machine back to state 0."""
 
 from .bus import Refused
 from .spi import DESELECT, HIGH, SELECT
@@ -47,8 +48,21 @@ def period(depth):
     return max(AFTER + depth + MARGIN, 2 * (LOW + MARGIN))
 
 
-def most_khz(depth):
-    return CLOCK_KHZ // period(depth)
+def most_khz(depth, clock_khz=CLOCK_KHZ):
+    return clock_khz // period(depth)
+
+
+def timing(depth):
+    """Conservative pin requirements in core clocks for a complete mode-0 transaction.
+
+    The end of a byte can still be in the decision path when CS rises. Allow one
+    minimum SCK period to retire it and return through out/done/root/gap to wait_cs.
+    Reserve a separate period for the synchronizer, wait_ret and the new entry's
+    first bit. These intervals apply only between transactions. Bytes under one
+    selection still run back to back at the full clock rate.
+    """
+    minimum = period(depth)
+    return dict(sck_period=minimum, sck_half=minimum // 2, cs_high=minimum, cs_lead=minimum, cs_trail=2)
 
 
 class Tree:
@@ -257,7 +271,7 @@ def _build(bus, model, use_tcam=True):
     # chains share their ends and take fewer entries; otherwise with 1-clock TCAM dispatch when the slow states
     # fit in 16 masked rules; otherwise with a decision tree on the byte's bits.
     allowed = 0
-    while period(allowed + 1) <= CLOCK_KHZ // bus.serve:
+    while period(allowed + 1) <= bus.clock_khz // bus.serve:
         allowed += 1
     tree, chains = Tree(t), T.Chains(t)
     deepest = 0
@@ -328,17 +342,22 @@ def generate(bus, model):
         packed2 = t2.pack()
         if packed2.top < packed.top:
             t, deepest, rules, packed = t2, deepest2, None, packed2
-    if CLOCK_KHZ // bus.serve < period(deepest):
+    if bus.clock_khz // bus.serve < period(deepest):
         raise Refused("too fast", "a clone that decides a byte in %d tests serves SPI up to %d kHz, not %d"
-                      % (deepest, most_khz(deepest), bus.serve))
+                      % (deepest, most_khz(deepest, bus.clock_khz), bus.serve))
+    limits = timing(deepest)
     return {
         "entries": packed.top,
         "chain": deepest,
-        "image": packed.image(OUTS, INS, in_d=IN_D, tcam=rules) if packed.top <= T.DEPTH else None,
+        "spi_timing": limits,
+        "image": packed.image(OUTS, INS, in_d=IN_D, tcam=rules, guard_c=True) if packed.top <= T.DEPTH else None,
         "differs": [
             "MISO, its release and the answer to CS follow the pins through the chip's synchroniser and one or "
             "more entries, where the device had its own delay",
-            "a deselect shorter than %d clocks can be missed" % (deepest + 3),
-            "nRESET on P4 resets the clone whenever CS is high (or halted)",
+            "minimums in core clocks: SCK period %(sck_period)d, high and low each %(sck_half)d, "
+            "CS high %(cs_high)d, CS falling to first SCK rise %(cs_lead)d, "
+            "last SCK fall to CS rising %(cs_trail)d" % limits,
+            "hold P4 low for at least 1 us, then deselect before the next transaction",
+            "reset during selection requires RTL with the C input guard",
         ],
     }

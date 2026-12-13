@@ -29,6 +29,7 @@ $(SRAM_LIB):
 generic: $(SRC)
 	mkdir -p build
 	$(YOSYS) -q -l build/generic.log generic.ys
+	$(PY) check_resets.py build/generic_netlist.json
 	@grep -E "cells|DFF|RM_IHPSG13" build/generic_stat.txt
 
 build/ihp_netlist.json: $(SRC) $(STD_LIB) ihp.ys

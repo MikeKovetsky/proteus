@@ -36,7 +36,7 @@ def learn(board, told, source=HOST, record=None, limit_s=LIMIT_S):
             (package / path.name).write_bytes(path.read_bytes())
         child = package.parent / CHILD.name
         child.write_bytes(CHILD.read_bytes())
-        began, clocks = time.time(), board.cycle
+        began, clocks = time.time(), getattr(board, "cycle", None)
         process = subprocess.Popen([sys.executable, "-I", "-S", "-B", str(child)], cwd=root, env={},
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    close_fds=True)
@@ -49,7 +49,7 @@ def learn(board, told, source=HOST, record=None, limit_s=LIMIT_S):
             if process.poll() is None:
                 process.kill()
             process.communicate()
-    result["chip_ms"] = (board.cycle - clocks) / 60000.0
+    result["chip_ms"] = None if clocks is None else (board.cycle - clocks) / told.get("clock_khz", 60000)
     result["wall_s"] = time.time() - began
     return result
 

@@ -26,7 +26,8 @@
  * `h_q1` is what `host_pop(1)` would return then, including a byte the machine pushes in this clock.
  *
  * The loader takes the image format of bakeoff/cand_table/entry.py one byte at a time: the machine count,
- * 16 configuration bytes per machine, the entry count (2 bytes), then 8 bytes per entry from address 0. It
+ * 16 configuration bytes per machine, optional TCAM count and triples when header bit 7 is high,
+ * the entry count (2 bytes), then 8 bytes per entry from address 0. It
  * writes each entry byte straight into its byte lane of the SRAMs with the bit mask, and then writes zeros
  * to every entry above the count, so the whole table is defined (the model's reset clears it). The
  * machines start on the clock after the last zero is written.
@@ -124,6 +125,8 @@ module proteus_core (
   reg [4*9-1:0]  r_imap;   // inputs A, B, C -> pin, 3 bits each
   reg [4*3-1:0]  r_imap_d; // v2: 4th input D -> pin, 3 bits
   reg [3:0]      r_in_d_en;
+  reg [3:0]      r_guard_c;   // C is inactive while D is low, until a fresh deselect
+  reg [3:0]      r_block_c;
   reg [3:0]      r_in_b_half;
   reg [3:0]      r_edge_b;
   reg [3:0]      r_msb;
@@ -257,6 +260,10 @@ module proteus_core (
   wire in_b = m_in_b_half ? pins_half[m_imap[5:3]] : pins[m_imap[5:3]];
   wire in_c = pins[m_imap[8:6]];
   wire in_d = pins[m_imap_d];
+  // Optional active-low select guard. A reset also wakes an SCK wait via C.
+  // Once D rises, ignore a still-selected transfer until C has gone high.
+  wire block_c = r_guard_c[slot] & (~in_d | (r_block_c[slot] & ~in_c));
+  wire selected_c = in_c | block_c;
   wire edge_cond = m_edge_b ? ((in_a ^ m_preva) | (in_b ^ m_prevb)) : (in_a ^ m_preva);
   wire cond12    = m_in_d_en ? in_d : (cnt3 != 3'd0);
   wire d         = f_dsel ? m_crc[0] : (m_msb ? m_S[7] : m_S[0]);
@@ -264,7 +271,7 @@ module proteus_core (
 
   wire [15:0] conds = {
     s_eq, cnt2 != 3'd4, cnt1 != 3'd4, cond12, cnt0 != 3'd0, m_crcok, d, m_nz,
-    m_jz, m_kz, m_tz, edge_cond, in_c, in_b, in_a, 1'b0
+    m_jz, m_kz, m_tz, edge_cond, selected_c, in_b, in_a, 1'b0
   };
   wire va = conds[f_ca];
   wire vb = conds[f_cb];
@@ -470,6 +477,8 @@ module proteus_core (
       r_imap      <= 36'd0;
       r_imap_d    <= 12'd0;
       r_in_d_en   <= 4'b0000;
+      r_guard_c   <= 4'b0000;
+      r_block_c   <= 4'b0000;
       r_in_b_half <= 4'b0000;
       r_edge_b    <= 4'b0000;
       r_msb       <= 4'b0000;
@@ -503,6 +512,7 @@ module proteus_core (
             r_crcok[m]      <= m_crc == m_match;  // the compare is registered: one turn behind the LFSR
             r_preva[m]      <= in_a;
             r_prevb[m]      <= in_b;
+            r_block_c[m]    <= block_c;
             r_tz[m]         <= t1 == 16'd0;
             r_kz[m]         <= k1 == 4'd0;
             r_jz[m]         <= j1 == 4'd0;
@@ -597,6 +607,7 @@ module proteus_core (
                 r_imap[m*9+6+:3] <= ld_byte[2:0];
                 r_msb[m]         <= ld_byte[3];
                 r_imap_d[m*3+:3] <= ld_byte[6:4];
+                r_guard_c[m]     <= ld_byte[7] & r_in_d_en[m];
               end
               4'd4:  r_poly[m*32+:8] <= ld_byte;
               4'd5:  r_poly[m*32+8+:8] <= ld_byte;

@@ -37,7 +37,16 @@ PYTHON_FAULTS = (
 VERILATOR = r"""#!/bin/sh
 while [ $# -gt 1 ] && [ "$1" != -o ]; do shift; done
 case "$2" in */mutants/m00/*) status=$ON_FIRST_MUTANT ;; */mutants/*) status=1 ;; *) status=$ON_RTL ;; esac
-printf '#!/bin/sh\nexit %s\n' "$status" > "$2"
+{
+    echo '#!/bin/sh'
+    if [ "$status" = 1 ] && [ "$NO_WITNESS" != 1 ]; then
+        echo 'echo "MISMATCH planted: step 1: out expected 1 got 0"'
+        if [ "$TRUNCATED" != 1 ]; then
+            echo 'echo "lockstep: 0 of 1 traces match, 1 steps compared"'
+        fi
+    fi
+    echo "exit $status"
+} > "$2"
 chmod +x "$2"
 """
 
@@ -81,13 +90,21 @@ class SuitesCanFail(unittest.TestCase):
             os.chmod(self.write("tools/" + name, script), 0o755)
         path = tools + os.pathsep + os.environ["PATH"]
         # (lockstep's exit status on the RTL, on the first mutant, whether CI's command may pass)
-        for on_rtl, on_first_mutant, may_pass in ((0, 1, True), (1, 1, False), (0, 0, False)):
-            with self.subTest(on_rtl=on_rtl, on_first_mutant=on_first_mutant):
+        for on_rtl, on_first_mutant, mode, may_pass in (
+                (0, 1, "complete", True), (1, 1, "complete", False), (0, 0, "complete", False),
+                (0, 1, "missing", False), (0, 1, "partial", False), (0, 2, "bad_input", False),
+                (0, 139, "crash", False)):
+            with self.subTest(on_rtl=on_rtl, on_first_mutant=on_first_mutant, mode=mode):
                 shutil.rmtree(os.path.join(self.root, "test", "lockstep", "build"), ignore_errors=True)
                 self.write("test/lockstep/build/traces/planted.trace", "")
                 done = self.run_as_ci_does(MAKE_SUITE, PATH=path, PY="true", ON_RTL=str(on_rtl),
-                                           ON_FIRST_MUTANT=str(on_first_mutant))
+                                           ON_FIRST_MUTANT=str(on_first_mutant),
+                                           NO_WITNESS=str(int(mode == "missing")),
+                                           TRUNCATED=str(int(mode == "partial")))
                 self.assertEqual(done.returncode == 0, may_pass, done.stdout[-2000:])
+                if mode != "complete":
+                    self.assertIn("incomplete replay or harness error", done.stdout)
+                    self.assertNotIn("mutants:", done.stdout)
 
 
 if __name__ == "__main__":

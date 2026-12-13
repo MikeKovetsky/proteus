@@ -23,6 +23,7 @@ class I2c(Bus):
     KINDS = 3
     PAUSE = 6
     ENGINES = probes.I2C
+    ENGINES_27 = probes.I2C_27
 
     def allows(self, phase, s):
         if phase == READ:

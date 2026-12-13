@@ -1,13 +1,25 @@
-# cand_event: an event machine with a bank of generic helpers
+# Event machine · Let the edge trigger the work
 
-Instructions do not count cycles. Each one waits for an event and then acts in a single cycle. The work that
-is too fast for instructions (10 Mbit Manchester has 3-cycle half bits) is done by six generic helpers that the
-program configures; the program keeps the policy: framing, lengths, errors, what a packet's end means.
+This [architecture experiment](../) gives each of two lanes six helpers.
+An instruction waits for an event and for its operands. When it fires,
+the helpers keep time while the program handles framing, lengths, errors
+and packet boundaries. At 10 Mbit/s the helper has three clocks to produce
+each half of a Manchester bit.
 
-```bash
-python3 -m bakeoff.run --candidate cand_event     # 14 of 14 pass
-python3 -m bakeoff.cand_event.selfcheck           # two lanes at once, timing, limits, receive sweeps, budget
+Run this **cycle model** from the repository root with Python 3.9 or later.
+
+```sh
+python3 -m bakeoff.run --candidate cand_event --strict
+python3 -m bakeoff.cand_event.selfcheck
 ```
+
+All 14 common scenarios pass. The self-check exercises concurrent lanes,
+receive phase, timing limits and the estimated budget. For a compact
+example, follow [Ethernet receive](programs/eth10_rx.s) from sampler
+configuration to frame completion. Its strict phase requirement and the
+SPI target’s response limit illustrate the cost of relying on helpers.
+The [selected table design](../../docs/architecture.md) puts the next
+decision on every clock. No event-machine RTL was synthesized.
 
 ## The machine
 
@@ -22,7 +34,9 @@ python3 -m bakeoff.cand_event.selfcheck           # two lanes at once, timing, l
       helper acts at T+1, so a pin it moves changes on the pad at T+2.
    4. A timer or helper keeps its own time, so program latency never accumulates into the waveform.
 
-## Instructions (one 32-bit word each: opcode 4, event 6, payload 22)
+## Instruction encoding
+
+Each 32-bit word holds a 4-bit opcode, a 6-bit event selector and a 22-bit payload.
 
 | Form | Effect |
 |---|---|
@@ -47,7 +61,7 @@ python3 -m bakeoff.cand_event.selfcheck           # two lanes at once, timing, l
 4. **Strobes:** `tx.tick`, `tx.flush`, `rx.shift`, `rx.clear`, `smp.arm`, `smp.stop`, `rl.clear`, `t0.stop`, `t1.stop`,
    `sig0.set`, `sig0.clr`, `sig1.set`, `sig1.clr`.
 
-## Helpers (per lane; none knows a protocol)
+## Six programmable helpers per lane
 
 | Helper | What it does | Scenarios that use it |
 |---|---|---|
@@ -68,7 +82,7 @@ python3 -m bakeoff.cand_event.selfcheck           # two lanes at once, timing, l
    transmit shifter → stuff → coder → pins. Everything else (which bytes the CRC covers, where a frame ends, what
    to report) is a move in the program.
 
-## A whole program: 10 Mbit Ethernet receive (the loop of `programs/eth10_rx.s`)
+## Follow the 10 Mbit Ethernet receive loop
 
 ```
 frame:  when !p2                    ; the line is idle
@@ -83,7 +97,7 @@ byte:   rx -> fifo1, crc            ; one byte to the host and to the CRC unit
 eof:    crc.lo -> r0                ; then compare with the residue, push status and r1, goto frame
 ```
 
-## How the honesty rules are met
+## How the model accounts for latency and resources
 
 1. **Logic depth.** The longest paths are: a 32:1 event mux, then the fire signal, then a write enable or a pad
    register; a 12:1 source mux, a byte-lane mux, then a register; a timer's 16-bit compare into a flag. The ALU
@@ -95,7 +109,7 @@ eof:    crc.lo -> r0                ; then compare with the residue, push status
 4. **No protocol names.** UART framing is a 10-bit word built with `shl` and `or`; USB's SYNC is the constant `0x80`.
 5. **`load()`** copies words into the two SRAMs and does nothing else. All configuration is instructions.
 
-## Budget
+## Estimated hardware budget
 
 | Per lane | Flops |
 |---|---|
@@ -130,7 +144,7 @@ send). A full-duplex protocol takes one lane: `uart_3m` sends from the main loop
 `selfcheck.py` runs a 3 Mbaud full-duplex UART on lane 0 while lane 1 runs a 5 MHz SPI controller.
 The limits are one receive and one transmit pipeline per lane, and two host channels in each direction.
 
-## Tiny Tapeout's 24 pins
+## Proposed Tiny Tapeout pin map
 
 1. **`uio[7:0]`** are P0..P7, the protocol pins.
 2. **`ui_in`:** `[3:0]` nibble in, `[5:4]` channel, `[6]` strobe (toggles per nibble), `[7]` load mode.
@@ -166,13 +180,14 @@ The limits are one receive and one transmit pipeline per lane, and two host chan
    multi-instruction sequence must leave its registers alone.
 6. **No framing checks in the short programs.** `uart_rx` does not test the stop bit; `usb_ls_rx` does not test SYNC.
 
-## Scenarios that fail
+## Receiver sweeps
 
-None. All 14 pass. `selfcheck.py` also runs both receivers beyond the benches, with the benches' own signal
-generators: `eth10_rx` over 24 clock phases, ±200 ppm and three frame sizes (360 runs), and `usb_ls_rx` over 16
+All 14 pass. `selfcheck.py` also runs both receivers beyond the benches
+using the same signal generators. It tests `eth10_rx` over 24 clock phases, ±200 ppm and three frame sizes (360 runs), and `usb_ls_rx` over 16
 phases, ±1.5% and five payloads (800 runs). None fails, and a flipped bit and a bad CRC are both reported.
 
-## Files
+## Read the implementation
 
-1. `isa.py` holds the encodings; `machine.py` the simulator and budget tables; `asm.py` the assembler.
-2. `programs/<scenario>.s` is one source per scenario (7 to 78 instructions); `demo_two_lanes.s` is the self-check's.
+[Assembler](asm.py) → [instruction encoding](isa.py) → [cycle model and budget](machine.py)
+→ [scenario programs](programs/). The [two-lane test](programs/demo_two_lanes.s)
+runs the shared interfaces under concurrent traffic.

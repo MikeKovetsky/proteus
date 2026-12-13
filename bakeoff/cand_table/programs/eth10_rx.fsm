@@ -1,67 +1,47 @@
-# 10 Mbit Ethernet receiver (v2: dual-edge 8.33 ns sampling via RXH=P2.half, +/-13.5 ns IEEE 802.3 jitter).
-# Every byte after the start-of-frame byte goes to channel 1 (CRC included).
-# At the end of a frame channel 2 gets [0x00 good CRC or 0x01 bad][len low][len high].
+# 10 Mbit Ethernet receiver. Deliver each byte after the start delimiter, including FCS, on channel 1.
+# Channel 2 gets [0x00 good FCS or 0x01 bad][length low][length high].
 #
-# Manchester code: nominal bit period is 100 ns = 6 clocks = 12 half-clocks (8.33 ns each).
-# A 3-point deadband DPLL tracks the nominal mid-bit grid G across two phases:
-#   P0 (even half-clock): samples s11, s13, bit from RX  (posedge P2)
-#   P1 (odd  half-clock): samples s11, s13, bit from RXH (negedge P2, 8.33 ns earlier)
-# with leaky-integrator accumulator acc in {-2, -1, 0, +1, +2} (th=3 in frame, th=2 in preamble).
+# Manchester edges arrive on a nominal grid of 12 half-clocks per bit. Track the mid-bit edge, ignoring
+# optional transitions at the bit boundary. Sample at offsets -3, -2, +2, +3 half-clocks around the
+# predicted centre. An edge in the inner interval leaves the grid alone. An edge in an outer interval
+# advances or delays the next centre by half a clock. Use the level *after* the transition as the bit.
+#
+# One extra sample at +1 in the odd phase detects sustained late drift. A run of 48 bits
+# with no edge by +1 moves a +2 edge into the late bin. This also tracks whole-clock
+# sources, where the +2 and +3 samples always agree. On acquisition the timer starts
+# expired, so the first such edge can align the grid immediately.
+const TRACK = 48*6
 
-# Frame bit cell:
-#   Entry is at B+1 (D=4 -> 3 pad clocks -> S11 at B+4).
-#   `late_d` shifts at B+1, checks kz at B+2, pushes at B+3 -> L_S11 at B+4 (exact match!).
-macro rx_node(INP, S11, E_TGT, O_TGT, L_TGT, L_S11)
-        => kz: p4 | n4
-p4:     push1=S, N+=1, K=8 => w4
-n4:     nop => w4
-w4:     nop => S11
-
-S11:    => INP & edge: s13_1e | !INP & edge: s13_0e | INP: s13_1n | s13_0n
-s13_0n: => INP: bit_01 | bit_00n
-s13_0e: => INP: bit_01 | bit_00e
-s13_1n: => INP: bit_11n | bit_10
-s13_1e: => INP: bit_11e | bit_10
-
-bit_00n: => INP: late_d1 | end
-bit_11n: => INP: end | late_d0
-bit_00e: shift INP, crc+=INP, K-=1 => INP: L_TGT | E_TGT
-bit_11e: shift INP, crc+=INP, K-=1 => INP: E_TGT | L_TGT
-bit_01:  shift INP, crc+=INP, K-=1 => O_TGT
-bit_10:  shift INP, crc+=INP, K-=1 => O_TGT
-
-late_d1: shift 1, crc+=1, K-=1 => lk
-late_d0: shift 0, crc+=0, K-=1 => lk
-lk:     => kz: lp | ln
-lp:     push1=S, N+=1, K=8 => L_S11
-ln:     nop => L_S11
+# Even centre (rising clock): RXH and RX together at -3/-2, RX at +2, RXH at +3.
+# Each path to an odd centre has to leave time for a different number of bookkeeping turns.
+macro even_cell(EARLY1, EARLY0, ON1, ON0, LATE1, LATE0, MISS0, MISS1)
+        => RXH & RX: hi | !RXH & RX: rise | RXH: fall | lo
+rise:   T=TRACK => EARLY1
+fall:   T=TRACK => EARLY0
+lo:     nop => lo2
+hi:     nop => hi2
+lo2:    T=TRACK => RX: ON1 | lo3
+hi2:    T=TRACK => RX: hi3 | ON0
+lo3:    => RXH: LATE1 | MISS0
+hi3:    => RXH: MISS1 | LATE0
 end
 
-# Preamble node (th=2, checks S==0xD5 during the pad clocks).
-macro pre_node(INP, S11, E_TGT, O_TGT, L_TGT, L_S11, SFD_S11)
-        => S==0xD5: sfd | np4
-np4:    nop => nw4
-nw4:    nop => S11
-sfd:    K=8, N=0, crc=init, hold 2 => SFD_S11
-
-S11:     => INP & edge: ps13_1e | !INP & edge: ps13_0e | INP: ps13_1n | ps13_0n
-ps13_0n: => INP: pbit_01 | pbit_00n
-ps13_0e: => INP: pbit_01 | pbit_00e
-ps13_1n: => INP: pbit_11n | pbit_10
-ps13_1e: => INP: pbit_11e | pbit_10
-
-pbit_00n: => INP: plate_d1 | hunt
-pbit_11n: => INP: hunt | plate_d0
-pbit_00e: shift INP => INP: L_TGT | E_TGT
-pbit_11e: shift INP => INP: E_TGT | L_TGT
-pbit_01:  shift INP => O_TGT
-pbit_10:  shift INP => O_TGT
-
-plate_d1: shift 1 => plk
-plate_d0: shift 0 => plk
-plk:     => S==0xD5: sfd_k | pln
-pln:     nop => L_S11
-sfd_k:   K=8, N=0, crc=init => SFD_S11
+# Odd centre (falling clock): RX at -3, RXH at -2, RXH and RX together at +2/+3.
+# Early and late paths enter the same even-phase handler one clock apart.
+macro odd_cell(HI, LO, EVEN1, EVEN0, ON1, ON0, MISS0, MISS1)
+        => RX: HI | LO
+HI:     => RXH: hi2 | fall
+LO:     => RXH: rise | lo2
+fall:   T=TRACK => EVEN0
+rise:   T=TRACK => EVEN1
+lo2:    => RX: lo3 | tz: delayed0 | raw0
+hi2:    => !RX: hi3 | tz: delayed1 | raw1
+delayed0: => RX: EVEN1 | MISS0
+delayed1: => RX: MISS1 | EVEN0
+raw0:   => RXH: ON1 | RX: EVEN1 | MISS0
+raw1:   => !RXH: ON0 | !RX: EVEN0 | MISS1
+lo3:    T=TRACK => RXH: ON1 | RX: EVEN1 | MISS0
+hi3:    T=TRACK => !RXH: ON0 | !RX: EVEN0 | MISS1
 end
 
 machine eth
@@ -71,46 +51,71 @@ machine eth
     crc   poly=0xEDB88320 init=0xFFFFFFFF match=0xDEBB20E3
 
         hold 4
-hunt:   S=0
-hunt_w: wait edge
-        # Edge arrived on clock c; this clock is c+1. Enter pre0_0 (3 pad clocks c+2..4 -> s11 at c+5).
-        shift RX => pre0_0
+# The first two transitions can be 73..127 ns apart at +/-13.5 ns. On a miss, try a clock
+# earlier, then a clock later, so we don't keep skipping the same edges. Clear the SFD history.
+hunt:   S=0, J=2
+        wait edge
+        shift RX
+        hold 2 => pre_odd
+retry:  S=0 => jz: hunt
+        J-=1
+        wait edge
+        shift RX => jz: long_gap
+        nop => pre_odd
+long_gap:
+        hold 3 => pre_odd
 
-# ---- Preamble lock (th=2) ---------------------------------------------------------------------------
-pre0_m1: use pre_node(RX,  pre0_m1_s, pre1_0,    pre0_m1, pre0_0,    pre0_0_s,  f0_0_s)
-pre0_0:  use pre_node(RX,  pre0_0_s,  pre0_m1,   pre0_0,  pre0_p1,   pre0_p1_s, f0_0_s)
-pre0_p1: use pre_node(RX,  pre0_p1_s, pre0_0,    pre0_p1, pre1_0_d5, pre1_0_w1, f0_0_s)
+# Shift the preamble until the rolling byte is 0xD5. Keep the acquired phase across the delimiter.
+pre_even: use even_cell(pa1, pa0, pe1, pe0, po1, po0, retry, retry)
+pre_odd:  use odd_cell(pre_hi, pre_lo, pe1, pe0, po1, po0, retry, retry)
 
-pre1_m1: use pre_node(RXH, pre1_m1_s, pre0_0_d3, pre1_m1, pre1_0,    pre1_0_s,  f1_0_s)
-pre1_0:  use pre_node(RXH, pre1_0_s,  pre1_m1,   pre1_0,  pre1_p1,   pre1_p1_s, f1_0_s)
-pre1_p1: use pre_node(RXH, pre1_p1_s, pre1_0,    pre1_p1, pre0_0,    pre0_0_s,  f1_0_s)
+pa1:    shift 1 => pa
+pa0:    shift 0 => pa
+pa:     => S==0xD5: start_odd
+        nop => pre_odd
+start_odd: K=8, N=0, crc=init => odd
 
-pre1_0_d5:  nop => pre1_0
-pre1_0_w1:  nop => pre1_0_s
-pre0_0_d3:  => S==0xD5: sfd0_d3 | pre0_0_d3n
-pre0_0_d3n: nop => pre0_0_s
-sfd0_d3:    K=8, N=0, crc=init => f0_0_s
+pe1:    shift 1 => pe
+pe0:    shift 0 => pe
+pe:     => S==0xD5: start_even
+        nop => pre_even
+start_even: K=8, N=0, crc=init => even
 
-# ---- Frame receive (th=3: acc in {-2, -1, 0, +1, +2}) -----------------------------------------------
-f0_m2: use rx_node(RX,  f0_m2_s, f1_0,    f0_m2, f0_m1,   f0_m1_s)
-f0_m1: use rx_node(RX,  f0_m1_s, f0_m2,   f0_m1, f0_0,    f0_0_s)
-f0_0:  use rx_node(RX,  f0_0_s,  f0_m1,   f0_0,  f0_p1,   f0_p1_s)
-f0_p1: use rx_node(RX,  f0_p1_s, f0_0,    f0_p1, f0_p2,   f0_p2_s)
-f0_p2: use rx_node(RX,  f0_p2_s, f0_p1,   f0_p2, f1_0_d5, f1_0_w1)
+po1:    shift 1 => po
+po0:    shift 0 => po
+po:     => S==0xD5: start_sample
+        => RX: pre_hi | pre_lo
+start_sample: K=8, N=0, crc=init => RX: data_hi | data_lo
 
-f1_m2: use rx_node(RXH, f1_m2_s, f0_0_d3, f1_m2, f1_m1,   f1_m1_s)
-f1_m1: use rx_node(RXH, f1_m1_s, f1_m2,   f1_m1, f1_0,    f1_0_s)
-f1_0:  use rx_node(RXH, f1_0_s,  f1_m1,   f1_0,  f1_p1,   f1_p1_s)
-f1_p1: use rx_node(RXH, f1_p1_s, f1_0,    f1_p1, f1_p2,   f1_p2_s)
-f1_p2: use rx_node(RXH, f1_p2_s, f1_p1,   f1_p2, f0_0,    f0_0_s)
+# Frame. For the short path into an odd cell the byte push and next -3 sample share a turn.
+even:   use even_cell(advance1, advance0, ev1, ev0, od1, od0, em0, em1)
+odd:    use odd_cell(data_hi, data_lo, ev1, ev0, od1, od0, om0, om1)
 
-f1_0_d5:  nop => f1_0
-f1_0_w1:  nop => f1_0_s
-f0_0_d3:  => kz: f0_0_d3p | f0_0_d3n
-f0_0_d3p: push1=S, N+=1, K=8 => f0_0_s
-f0_0_d3n: nop => f0_0_s
+advance1: shift 1, crc+=1, K-=1 => advance
+advance0: shift 0, crc+=0, K-=1 => advance
+advance:  => kz: advance_push
+          nop => odd
+advance_push: push1=S, N+=1, K=8 => odd
 
-# ---- End of frame -----------------------------------------------------------------------------------
+ev1:    shift 1, crc+=1, K-=1 => ev
+ev0:    shift 0, crc+=0, K-=1 => ev
+ev:     => kz: ev_push
+        nop => even
+ev_push: push1=S, N+=1, K=8 => even
+
+od1:    shift 1, crc+=1, K-=1 => od_check
+od0:    shift 0, crc+=0, K-=1 => od_check
+od_check: => kz: od_push
+          => RX: data_hi | data_lo
+od_push:  push1=S, N+=1, K=8 => RX: data_hi | data_lo
+
+# A phase step at the delimiter can put the next edge beyond +3. Allow a final +5 sample
+# until the first complete byte (N == 0). Thereafter a missing mid-bit edge ends the frame.
+em0:    => RXH & nz: od1 | end
+em1:    => !RXH & nz: od0 | end
+om0:    => RX & nz: ev1 | end
+om1:    => !RX & nz: ev0 | end
+
 end:    => crc: good
         push2=1 => len
 good:   push2=0

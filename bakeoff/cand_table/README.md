@@ -1,137 +1,108 @@
-# cand_table: a state table in SRAM, compiled from a state-machine language
+# State table · The compiler and cycle model behind Proteus
 
-All 14 scenarios pass, and the programs have five known gaps ([docs/info.md](../../docs/info.md#how-to-test)).
-The chip is one 512-entry table of 64-bit states and a small generic datapath. A
-machine reads one entry per clock, branches four ways on two inputs, and runs several operations
-in that same clock. It was budgeted at 1,202 flops (the RTL has 1,172) and both SRAM macros. Programs are large: 107 to 843 bytes.
+Proteus turns the choice of the next instruction into a table lookup.
+A single 64-bit row can operate on pins, move a byte, update counters and
+choose a successor. The compiler pays for this by placing branch targets
+next to one another, sometimes in several copies.
 
-```bash
-python3 -m bakeoff.run --candidate cand_table
-```
+This directory started as one of [three competing architectures](../).
+It now contains the compiler, the reference simulator and the protocol
+library used by the [RTL tests](../../test/). The [ISA](../../docs/isa.md)
+defines the binary contract and the [programming guide](../../docs/programming.md)
+builds a UART with parity from scratch.
 
-```bash
-python3 -m bakeoff.cand_table.selfcheck
-```
+## Read one branch
 
-```bash
+From the repository root, use Python 3.9 or later and the standard library.
+
+```sh
+python3 -m bakeoff.cand_table.compiler bakeoff/cand_table/programs/uart_tx.fsm
 python3 -m bakeoff.cand_table.test_compiler
+python3 -m bakeoff.cand_table.selfcheck
+python3 -m bakeoff.run --candidate cand_table --strict
 ```
 
-```bash
-python3 -m bakeoff.cand_table.compiler bakeoff/cand_table/programs/eth10_rx.fsm
-```
+Find `tx.bit.hold` at entry 4. The timer and bit count choose among
+`[bit.hold bit bit.hold stop]`. A timer still running means wait, even if
+the last bit has already been shifted. Two rows therefore point to the
+same logical state. Eight states occupy eleven rows in the 107-byte image.
+The [address walkthrough](../../docs/architecture.md#following-a-compiled-branch)
+shows the full layout.
 
-The first prints the table below. The second checks four protocols at once, the pin reaction time, a reload, and
-that the compiler only does arithmetic. The third tests the compiler: what it builds, and every message it gives.
-The fourth prints a program's listing: every entry, its state and successors.
+## Current benchmark images
 
-| Scenario | Result | Source lines | States | Table entries | Image bytes |
-|---|---|---|---|---|---|
-| uart_tx | pass | 9 | 8 | 11 | 107 |
-| uart_rx | pass | 14 | 13 | 17 | 155 |
-| uart_3m (two machines) | pass | 22 | 21 | 29 | 267 |
-| spi_ctrl_m0 | pass | 20 | 22 | 28 | 243 |
-| spi_ctrl_m3 | pass | 19 | 21 | 27 | 235 |
-| spi_target_m0 | pass | 23 | 19 | 34 | 291 |
-| i2c_ctrl | pass | 73 | 93 | 103 | 843 |
-| ws2812_tx | pass | 25 | 23 | 31 | 267 |
-| ps2_rx | pass | 25 | 20 | 30 | 259 |
-| onewire | pass | 33 | 37 | 41 | 347 |
-| usb_ls_tx | pass | 47 | 65 | 84 | 691 |
-| usb_ls_rx | pass | 51 | 43 | 82 | 675 |
-| eth10_tx | pass | 58 | 58 | 66 | 547 |
-| eth10_rx | pass | 24 | 21 | 23 | 203 |
+All fourteen pass. Source lines count nonblank code after removing comments.
+States count the compiler’s expanded states. Rows and bytes include layout
+costs. A rule block adds one count byte and three bytes per masked rule.
 
-## The machine
+| Program | Source lines | Machines | States | Rows | Rules | Image bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| [uart_tx](programs/uart_tx.fsm) | 9 | 1 | 8 | 11 | 0 | 107 |
+| [uart_rx](programs/uart_rx.fsm) | 14 | 1 | 13 | 17 | 0 | 155 |
+| [uart_3m](programs/uart_3m.fsm) | 22 | 2 | 21 | 29 | 0 | 267 |
+| [spi_ctrl_m0](programs/spi_ctrl_m0.fsm) | 20 | 1 | 22 | 28 | 0 | 243 |
+| [spi_ctrl_m3](programs/spi_ctrl_m3.fsm) | 19 | 1 | 21 | 27 | 0 | 235 |
+| [spi_target_m0](programs/spi_target_m0.fsm) | 23 | 1 | 19 | 34 | 0 | 291 |
+| [i2c_ctrl](programs/i2c_ctrl.fsm) | 78 | 1 | 97 | 109 | 0 | 891 |
+| [ws2812_tx](programs/ws2812_tx.fsm) | 25 | 1 | 23 | 31 | 0 | 267 |
+| [ps2_rx](programs/ps2_rx.fsm) | 25 | 1 | 20 | 30 | 0 | 259 |
+| [onewire](programs/onewire.fsm) | 33 | 1 | 37 | 41 | 0 | 347 |
+| [usb_ls_tx](programs/usb_ls_tx.fsm) | 50 | 1 | 68 | 90 | 0 | 739 |
+| [usb_ls_rx](programs/usb_ls_rx.fsm) | 56 | 1 | 44 | 87 | 4 | 728 |
+| [eth10_tx](programs/eth10_tx.fsm) | 63 | 1 | 64 | 74 | 0 | 611 |
+| [eth10_rx](programs/eth10_rx.fsm) | 87 | 1 | 97 | 136 | 0 | 1,107 |
 
-1. **One state is one table entry.** Word A of the entry sits in the first 512x32 macro and word B in the
-   second, at the same address, so both macros are read together.
-2. **The next state is two wires.** An entry names a `base` address and two conditions. The next address is
-   `base | cA | cB << 1`. The compiler lays each state's two or four successors side by side, and copies a
-   state into every block that needs it. No adder and no priority logic sits in the next-state path.
-3. **The SRAM's address register is the state register.** The entry read on one clock chooses the address
-   the SRAM latches at the end of that clock, and the new entry is out on the next. That gives one decision per
-   clock with a synchronous read, which the simulator models (`q_addr` in [chip.py](chip.py)). The loop is
-   SRAM output, a 16:1 condition select, an OR, a 2:1 mux, SRAM address. **It has since met setup and hold at 60 MHz after layout,**
-   inside the slew and capacitance limits.
-4. **Actions belong to the state** and run on every clock spent in it, gated pin operations aside. So a line that
-   waits may only set pins, and "do this, then wait" is two states. Pin operations alone can be gated by an
-   input in the clock that sees it (`when`), which gives the pads' floor of 3 clocks from pin to pin.
-5. **Up to four machines take turns** on the one read port. One machine decides every clock, two decide every
-   second clock, four every fourth. Each has its own registers; the datapath logic is shared. Timers count
-   turns, so a machine's timing stays exact.
-6. **One subroutine level.** `call` loads a 9-bit link register with the return entry, and `ret` jumps to it.
+## How a program reaches the pins
 
-### The table entry (64 bits)
+1. [compiler.py](compiler.py) expands macros, lowers timed holds, resolves
+   ordinary and indexed branches and packs aligned successor blocks.
+   Machine m begins at address m. A single link register permits one level
+   of subroutines. Shared code reduced the I²C controller’s footprint from
+   an early 1,195-byte version.
+2. [entry.py](entry.py) encodes machine settings, optional shared classifier
+   rules and the two 32-bit words of every row. Index a two-bit slice or
+   nibble of S directly, or dispatch on a 4-, 8- or 16-way masked class.
+3. [chip.py](chip.py) runs the image one clock at a time. The [harness](../harness/sim.py)
+   supplies pad latency, external levels and host traffic. The model loads
+   an image directly. The [real loader](../../docs/info.md#loading-a-program)
+   writes byte lanes through the nibble interface.
+4. [selfcheck.py](selfcheck.py) exercises simultaneous protocols, pad
+   latency, reload and expression handling. [Lockstep](../../test/lockstep/)
+   compares recorded model behavior with the Verilated core every clock.
 
-| Word A | Bits | Meaning | Word B | Bits | Meaning |
-|---|---|---|---|---|---|
-| `base` | 9 | Successor block | `imm` | 16 | T, or J [15:12], K [11:8], a byte [7:0] |
-| `cA`, `cB` | 4 + 4 | Conditions OR-ed into the address | `src`, `dst` | 3 + 3 | One byte moves on the bus |
-| `p0`, `p0op` | 2 + 3 | First pin and its operation | `shift` | 1 | Shift S, the serial input enters |
-| `p1`, `p1op` | 2 + 3 | Second pin and its operation | `crc` | 3 | LFSR: clear, init, step, shift out |
-| `gate` | 2 | Pins change always, if cA, if not cA | `nop` | 2 | N: keep, dec, inc. Code 3 is `ret` |
-| `dsel` | 1 | Data bit from S or from the LFSR | `kj` | 3 | K and J: keep, dec or load each |
-| `din` | 2 | Serial input: 0, 1, input A, input B | `tload` | 1 | T = imm |
+## What the examples teach
 
-### The datapath of one machine
+* [Four machines](programs/extra/four_at_once.fsm) share 60 million turns per
+  second. Each runs at 15 MHz. Timers count their own turns.
+* [SPI target](programs/spi_target_m0.fsm) gates MISO release on CS to reach
+  the three-clock reaction floor. The [learned targets](../../learn/) also
+  use a fourth input and guarded selection for reset.
+* [USB TX](programs/usb_ls_tx.fsm) toggles the output for NRZI and counts
+  consecutive ones. [USB RX](programs/usb_ls_rx.fsm) recognizes handshake
+  bytes with shared masked rules.
+* [Ethernet RX](programs/eth10_rx.fsm) uses an alternate sampling phase,
+  one turn per clock and a programmable CRC. The [phase sweep](../../test/test_eth_phase.py)
+  exercises the receiver beyond the original benchmark.
+* The [race generator](../../examples/adversarial_exchange/racer.py) and
+  [learned venue](../../examples/mystery_exchange/silicon.py) generate
+  source programmatically. They use the same compiler and SRAM format.
 
-| Register | Bits | What it does |
-|---|---|---|
-| T | 16 | Timer. Loaded from `imm`, counts down every turn, stops at 0 (`tz`). Up to 1.09 ms. |
-| N | 16 | Counter, up or down (`nz`). Loaded and read a byte at a time through the bus. |
-| K, J | 4 + 4 | Down-counters (`kz`, `jz`): bits in a byte, bytes in a group, 1s since the last stuffed bit. |
-| S | 8 | Shifter. `order` picks the end that is the data bit `d`. The bus loads and reads it. |
-| R | 8 | A second byte register. |
-| LFSR | 32 | Right-shifting, with programmable polynomial, start value and match value (`crc`). |
-| link | 9 | Return address. |
+The table holds 512 rows across all machines. One row can operate on two
+pins, move one byte and use one immediate. K and J are four-bit counters.
+Wait for `tx1` or `tx2` before pushing if the host might fill a four-byte
+FIFO. Consult the [host protocol](../../docs/info.md) for backpressure and
+the [architecture](../../docs/architecture.md) for pad timing.
 
-The 16 conditions are: inputs A, B and C, `edge` (A changed since the last turn), `tz`, `kz`, `jz`, `nz`, the
-data bit, `crc`, `rx0` and `rx3` (a byte waits on channel 0 or 3), `tx1` and `tx2` (channel 1 or 2 has room),
-`S == imm` and constant 0. The 8 pin operations are: keep, 0, 1, release, data bit, inverted data bit,
-toggle, and open drain (release for 1, pull low for 0). The `crc` flag is one turn behind the LFSR, and
-`edge` means nothing in a machine's first clocks after reset, so a program that waits on it settles first.
+## Original budget and measured implementation
 
-## The language
+`Chip.budget()` preserves the initial comparison. It estimated 1,202 flops,
+2,600 combinational cells and two 512×32 macros. The first RTL used 1,172
+flops. Indexed dispatch, extra sampling, trace and later changes brought
+the current generic netlist to 2,114 asynchronous reset connections. See
+[hardware measurements by revision](../../WRITEUP.md#4-verification).
 
-One line is one state and one clock: `[label:] actions [=> rules]`. A program reads top to bottom, and the
-author counts clocks by counting lines. This is the whole UART transmitter:
-
-```
-machine tx
-    out   TX=P0
-    order lsb
-    const BIT = 521                  # 60 MHz / 115200
-
-idle:   TX=1, wait rx0               # the line idles high until a byte is waiting
-        S=pop0, K=8
-        TX=0, hold BIT               # start bit
-bit:    TX=d, shift, K-=1, hold BIT => kz: stop | bit
-stop:   TX=1, hold BIT => idle
-```
-
-| Form | Meaning |
-|---|---|
-| `machine NAME`, `in A=P1, ...`, `out X=P0, ...` | A machine, its inputs (at most 3) and outputs (at most 4) |
-| `order lsb`, `crc poly=.. init=.. match=..`, `const` | Shift order, LFSR setup, named numbers |
-| `X=0`, `X=1`, `X=z`, `X=toggle` | Drive low, drive high, release, invert |
-| `X=d`, `X=!d`, `X=od`, `X=c`, `X=!c` | Follow the shifter's data bit or the LFSR's low bit |
-| `X=z when CS` | A pin operation that happens only in a clock where the condition holds |
-| `T=n`, `K=n`, `J=n`, `K-=1`, `J-=1`, `N-=1`, `N+=1` | Timer and counters |
-| `shift`, `shift RX`, `shift 1` | Shift S; a 0, an input or a 1 enters |
-| `crc=0`, `crc=init`, `crc+=d`, `crc+=RX`, `crc>>=1` | LFSR: clear, start value, step with a bit, shift out |
-| `S=pop0`, `push1=S`, `N=pop0`, `push2=Nlo`, `S=0x55` | One byte from a source to a destination |
-| `=> kz & nz: a \| kz: b \| c` | Rules: the first true guard wins. With none true, the next line follows |
-| `wait`, `wait rx0` | Stay in this state until a rule fires, or until the condition holds |
-| `hold n` | This line lasts n clocks in all (the compiler adds a timer load and a wait state) |
-| `call L`, `ret`, `goto L`, `nop`, `halt` | Subroutine, jump, empty clock, stop |
-| `macro NAME(P) ... end`, `use NAME(x)` | Text macros with their own labels |
-
-Limits the compiler reports with the line: two conditions per state, two pins per state, one bus move per
-state, and one immediate per state (`T=` shares a line with `K=`, `J=` or a constant byte only when their bits
-agree).
-
-## Budget
+<details>
+<summary>Original budget before RTL</summary>
 
 | Per machine | Flops | Shared | Flops |
 |---|---|---|---|
@@ -143,64 +114,8 @@ agree).
 | Pin map (4 out, 3 in) and shift order | 22 | Host link | 40 |
 | **One machine** | **230** | **Shared** | **282** |
 
-1. **Flops: 1,202, as budgeted before the RTL** (4 x 230 + 282), of the 3,000 allowed. The RTL has 1,172.
-2. **SRAM: 32,768 bits,** both 512x32 macros, all of it the state table.
-3. **Gates: about 2,600 combinational cells.** This is an estimate, not a synthesis result: 680 for the
-   per-machine register muxes and enables, 600 for the shared datapath, 130 for the FIFOs, 320 for the loader
-   and host link, and half as much again as margin.
-4. **Protocols at once: four,** each machine at 15 MHz. Two run at 30 MHz each (uart_3m). The self-check runs
-   UART transmit, UART receive, an SPI controller and a PS/2 receiver together from
-   [four_at_once.fsm](programs/extra/four_at_once.fsm). Ethernet needs all 60 MHz, so it runs alone.
+The cell estimate allowed 680 for register selection and enables, 600 for the
+shared datapath, 130 for FIFOs and 320 for loader and host, then added
+roughly half as much again for margin.
 
-## Pins on Tiny Tapeout
-
-| Pins | Use |
-|---|---|
-| `uio[7:0]` | P0 to P7, the protocol pins: the only pads that can be both input and output |
-| `ui_in[3:0]` | Host data in, one nibble at a time |
-| `ui_in[5:4]` | Port: 0 is channels 0 and 1, 1 is channels 3 and 2, 2 is the loader |
-| `ui_in[6]`, `ui_in[7]` | Write strobe and read strobe; each edge moves one nibble |
-| `uo_out[3:0]` | Host data out |
-| `uo_out[7:4]` | The selected write channel has room, the read channel has a byte, running, overflow |
-
-A strobe edge takes two clocks to synchronise, and a nibble also needs a clock of setup, so a byte takes about
-10 clocks. The bake-off's host model moves one byte per 16 clocks on each channel. The loader
-takes the image over the same port: the machine count, 16 bytes of setup per machine, then the entries from
-address 0. The largest image loads in under 1 ms. The host link is not modelled; the harness stands in for it.
-
-## How it differs from a PIO
-
-1. **A four-way branch and several operations in one clock.** A PIO runs one instruction
-   per clock and tests one thing per instruction. In `eth10_tx`, the clock between two bytes tests the bit
-   count and the byte count, and the next clock fetches a byte, reloads one counter and steps another, while
-   the pins keep exact 3-clock half bits.
-2. **CRC and parity on chip.** One LFSR does CRC-8, CRC-16, CRC-32 and PS/2 parity. An RP2040 PIO has no CRC unit, though its DMA sniffer computes some CRCs.
-3. **Clock recovery at 6 clocks per bit.** `eth10_rx` re-times on every edge, takes the bit one clock later,
-   matches the start-of-frame byte, checks the CRC and counts the length, in 21 states.
-4. **Bit stuffing and NRZI in the table,** with a counter of 1s that a stuffed bit resets (both USB scenarios).
-5. **Pin to pin in 3 clocks,** the pads' floor, for a gated pin operation (measured by the self-check).
-6. **512 states for all machines,** against 32 instructions.
-
-A PIO is ahead on program size (2 bytes per instruction against 8 per state), on 32-bit shifters with
-automatic push and pull, on fractional clock dividers, and on running every state machine at full speed.
-
-## Helpers that serve fewer than two scenarios
-
-1. **`R`** (i2c_ctrl) keeps the address, which is sent twice, then the status. One shifter cannot keep it.
-2. **Input C** (spi_target_m0) is the third input a three-wire target needs.
-3. **`when`** (spi_target_m0) releases MISO 3 clocks after CS rises. The bench also passes without it, at 4.
-4. **`S == imm`** (eth10_rx) finds a sync byte or an address without a state per bit.
-5. **`toggle`** (usb_ls_tx) is NRZI, and **`!d`** (eth10_tx) drives the second wire of a differential pair.
-6. **`rx3`, `pop3`, `tx1`, `tx2`** serve no scenario. Channel 3 is in the contract and the four-machine
-   self-check uses it. `tx1` and `tx2` let a program wait for the host; no scenario fills a 4-byte FIFO.
-
-## Failing scenarios
-
-None. These limits showed up on the way and would bite on other protocols:
-
-1. **The 60 MHz loop through the SRAM was unproven before layout.** See point 3 of "The machine".
-2. **Programs are big.** A state is 8 bytes. `i2c_ctrl` was 1,195 bytes before `call` and `ret` existed.
-3. **K and J hold 15 at most and S holds 8 bits.** Longer words need nested counters and a byte per bus move.
-4. **Several machines share the decision rate.** Two fast protocols at once do not fit: Ethernet runs alone.
-5. **One subroutine level,** so a subroutine cannot call another one.
-6. **A pushed byte is dropped when its FIFO is full,** unless the program tests `tx1` or `tx2` first.
+</details>

@@ -1,18 +1,41 @@
-# Architecture bake-off
+# Choosing the machine · Three designs, fourteen wire tests
 
-Three candidate architectures for the chip, each written as a cycle-accurate Python simulator with an assembler
-and a program for every scenario below. No RTL is involved. The table this produces is what Mike picks the
-architecture from.
+All three Python cycle models pass the same fourteen scenarios. Passing
+the protocol tests narrowed the decision to **where timing lives**. Should
+a program wait on a periodic tick, delegate work to hardware helpers or
+specify exactly what happens on each clock?
 
-```bash
-python3 -m bakeoff.run
-```
+| Candidate | Timing mechanism | Original logic estimate | Main constraint |
+|---|---|---:|---|
+| [State table](cand_table/) | One row drives the datapath and chooses its successor | 2,600 cells | Aligned successor blocks can duplicate code |
+| [Event machine](cand_event/) | Two lanes fire on events and run helpers between instructions | 4,780 cells | Helper configuration and the time to issue the next action |
+| [PIO-style machine](cand_pio/) | A fractional timer can hold an instruction for the next tick | 7,000 cells | Tight loops must finish before the next deadline |
 
-```bash
+We selected the state table. It lets a single turn test two inputs and
+choose among four outcomes. The [exchange](../examples/adversarial_exchange/)
+makes the benefit visible when both inputs change at once. Only this
+candidate was implemented in RTL. `Chip.budget()` preserves estimates from
+the original comparison. Use the [hardware budget](../docs/architecture.md#hardware-budget)
+for synthesis and layout results.
+
+## Reproduce the comparison
+
+Run from the repository root with Python 3.9 or later and the standard
+library. The harness self-test checks that its benches reject deliberately
+broken behavior.
+
+```sh
 python3 -m bakeoff.harness.selftest
+python3 -m bakeoff.run --strict
 ```
 
-Both run on the system Python 3.9 with the standard library only.
+Expect 191 harness checks and 14 passing scenarios per candidate. Add
+`--candidate cand_table` to run only the selected model. The reported bytes
+include each candidate’s own image format. The table programs have continued
+to evolve since selection. For example, the current Ethernet receiver also
+implements half-clock phase tracking. Compare these results as functional
+coverage under a common harness. They cannot establish comparative physical
+area, clock closure or electrical compliance.
 
 ## The contract
 
@@ -32,7 +55,7 @@ Both run on the system Python 3.9 with the standard library only.
    at most one byte per channel every 16 cycles. FIFO depth is the candidate's choice and counts in its budget.
 6. The chip does the protocol work. The host supplies only what a scenario lists: no framing, no CRC, no timing.
 
-## Rules that keep the candidates honest
+## Common resource and timing constraints
 
 1. **One step is one 16.7 ns clock.** In one cycle, logic may be as deep as one 16-bit add or compare followed by
    a 4:1 mux. One step of a CRC up to 32 bits wide counts as one cycle. There is no multiplier and no divider.
@@ -149,7 +172,7 @@ Bytes go LSB first.
     `0xD5`, decodes, and pushes every byte after it (FCS included) to channel 1. At the end of each frame it
     pushes to channel 2: `[0x00 good or 0x01 bad FCS][len low][len high]`. The third frame has one flipped bit.
 
-## What each candidate hands in
+## Candidate files
 
 1. `candidate.py`, the simulator, the assembler or compiler, and the program sources under `programs/`.
 2. A `README.md` of at most 200 lines: the machine and its instruction set, the itemised budget, how many

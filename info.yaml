@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
-  title:        "Proteus: a 60 MHz silicon protocol chameleon"      # Project title
+  title:        "Proteus 60 MHz protocol emulator"      # Project title
   author:       "Mike Kovetsky"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "SRAM state-table protocol emulator & TCAM engine that learns unknown ICs and becomes them at wire speed"      # One line description of what your project does
+  description:  "A 60 MHz state-table engine that probes devices and runs replacements learned by the host"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     60000000       # Clock frequency in Hz (or 0 if not applicable)
 

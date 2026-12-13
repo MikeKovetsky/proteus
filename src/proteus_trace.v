@@ -7,7 +7,8 @@
  * Passively snoops the synchronized protocol pins `pins[7:0]` (P0..P7) while the chip is running
  * (`enable == 1`). Each recorded event is 16 bits: {delta[7:0], pins[7:0]}, read by the host as two
  * bytes on Port 3 (pins first, then delta). If 255 clocks pass without a masked pin change while
- * recording, a heartbeat event {8'hFF, pins} is logged so cycle timestamps remain exact.
+ * recording, a heartbeat event {8'hFF, pins} is logged. Stop on the first lost event.
+ * When empty, head_byte[0] reports truncation until the next clear or reset.
  *
  * Port 3 write commands (active only when `enable == 1`):
  *   0x00  stop recording (captured events remain readable)
@@ -38,20 +39,23 @@ module proteus_trace (
   reg        rd_phase;    // 0: pins byte, 1: delta byte
   reg [1:0]  mode;
   reg        expect_mask;
+  reg        truncated;
   reg [7:0]  mask;
   reg [7:0]  prev_pins;
   reg [7:0]  delta;
 
   assign has_byte  = cnt != 6'd0;
   wire [15:0] head_ev = mem[rd_ptr];
-  assign head_byte = rd_phase ? head_ev[15:8] : head_ev[7:0];
+  assign head_byte = !has_byte ? {7'd0, truncated} : rd_phase ? head_ev[15:8] : head_ev[7:0];
 
   wire take_cmd = enable & cmd_valid;
   wire cmd_clear = take_cmd & ~expect_mask & ((cmd_byte == 8'h01) | (cmd_byte == 8'h02));
 
+  wire cmd_stop = take_cmd & ~expect_mask & (cmd_byte == 8'h00);
+  wire capturing = enable & ~cmd_clear & ~cmd_stop;
   wire changed   = ((pins ^ prev_pins) & mask) != 8'd0;
-  wire trig_fire = enable & ~cmd_clear & (mode == M_ARM) & changed;
-  wire run_event = enable & ~cmd_clear & (mode == M_RUN) & (changed | (delta == 8'hFF));
+  wire trig_fire = capturing & (mode == M_ARM) & changed;
+  wire run_event = capturing & (mode == M_RUN) & (changed | (delta == 8'hFF));
   wire want_push = trig_fire | run_event;
 
   wire ev_pop  = enable & ~cmd_clear & rd_pop & has_byte & rd_phase;
@@ -70,10 +74,15 @@ module proteus_trace (
       rd_phase    <= 1'b0;
       mode        <= M_STOP;
       expect_mask <= 1'b0;
+      truncated   <= 1'b0;
       mask        <= 8'hFF;
       prev_pins   <= 8'd0;
       delta       <= 8'd0;
     end else if (enable) begin
+      // Compare adjacent samples, including changes on unmasked pins. The old
+      // mask covers the payload clock and the new mask starts from this sample.
+      prev_pins <= pins;
+      if (cmd_clear) truncated <= 1'b0;
       if (take_cmd) begin
         if (expect_mask) begin
           mask        <= cmd_byte;
@@ -87,7 +96,6 @@ module proteus_trace (
               rd_ptr    <= 5'd0;
               cnt       <= 6'd0;
               rd_phase  <= 1'b0;
-              prev_pins <= pins;
               delta     <= 8'd1;
             end
             8'h02: begin
@@ -96,7 +104,6 @@ module proteus_trace (
               rd_ptr    <= 5'd0;
               cnt       <= 6'd0;
               rd_phase  <= 1'b0;
-              prev_pins <= pins;
               delta     <= 8'd0;
             end
             8'h03: expect_mask <= 1'b1;
@@ -107,13 +114,15 @@ module proteus_trace (
 
       if (!cmd_clear) begin
         // Capture path
-        if (trig_fire) begin
+        // Keep a continuous prefix. A simultaneous second-byte pop makes room.
+        if (want_push & ~can_push) begin
+          mode      <= M_STOP;
+          truncated <= 1'b1;
+        end else if (trig_fire) begin
           mode      <= M_RUN;
-          prev_pins <= pins;
           delta     <= 8'd1;
-        end else if (mode == M_RUN) begin
+        end else if (!cmd_stop && mode == M_RUN) begin
           if (changed | (delta == 8'hFF)) begin
-            prev_pins <= pins;
             delta     <= 8'd1;
           end else begin
             delta <= delta + 8'd1;

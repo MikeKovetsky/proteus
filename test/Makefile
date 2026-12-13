@@ -94,3 +94,17 @@ lint:
 # Yosys synthesis: generic cells with the SRAMs as black boxes, then IHP cells and the decision-loop delay.
 synth:
 	$(MAKE) -C synth
+
+.PHONY: trace eth-phase
+trace:
+	mkdir -p $(CURDIR)/sim_build
+	iverilog -g2012 -s trace_tb -o $(CURDIR)/sim_build/trace.vvp $(CURDIR)/../src/proteus_trace.v $(CURDIR)/trace/trace_tb.v
+	vvp $(CURDIR)/sim_build/trace.vvp
+
+PHASE_SIM ?= verilator
+eth-phase:
+	cd $(CURDIR) && $(MAKE) SIM=$(PHASE_SIM) NODUMP=1 COCOTB_TEST_MODULES=test_eth_phase COCOTB_RESULTS_FILE=sim_build/phase.xml
+
+.PHONY: i2c-commands
+i2c-commands:
+	cd $(CURDIR) && $(MAKE) SIM=icarus NODUMP=1 COCOTB_TEST_MODULES=test_i2c_commands COCOTB_RESULTS_FILE=sim_build/i2c-commands.xml

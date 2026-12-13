@@ -1,56 +1,101 @@
-# proteus (`tt_um_mikekovetsky_proteus`)
+# Proteus · Learn it, become it
 
-**Learn it, become it — a 60 MHz silicon protocol chameleon in 28.8% of 1 mm².**
+[![Simulation and regressions](https://github.com/MikeKovetsky/proteus/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/MikeKovetsky/proteus/actions/workflows/test.yaml?query=branch%3Amain)
+[![GDS, precheck and routed simulation](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml/badge.svg?branch=main)](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
 
-A Tiny Tapeout IHP 130 nm CMOS5L (`8×4` tile) entry for Jane Street's [Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/). Instead of putting a small CPU or PIO clone on silicon, `proteus` is a **single-cycle, SRAM-backed state-table protocol engine** (512 × 64-bit entries across two hard `512×32` IHP SRAMs) with up to 4 concurrent time-sliced machines, a **1-clock 16-rule masked Byte-Class TCAM**, **8.33 ns dual-edge input sampling** (120 MHz effective edge resolution), a **4th physical input pin (`P4` / `in_d`)**, and a **32-entry Port-3 hardware logic analyzer**.
+**Would the controller notice if you swapped its peripheral?**
 
-![Proteus x Qubx 60 MHz Hardware Risk Gate & Port-3 Logic Analyzer Demo](docs/img/qubx_risk_gate_demo.jpg)
+Proteus is a programmable protocol emulator for [Jane Street’s ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
+A host learns from pin traffic and compiles the behavior into a state table.
+Load that table and the chip answers on its own. In simulation the same
+60 MHz design can replace a locked SPI peripheral or a trading venue with
+secret rules.
 
----
+[Competition write-up](WRITEUP.md) · [Architecture](docs/architecture.md) · [Write a protocol](docs/programming.md) · [Verification](WRITEUP.md#4-verification)
 
-## Highlights & Verified Numbers (RTL v2)
+**Try it without a toolchain.** Open the [Mystery Exchange replay](docs/replays/mystery-exchange.html)
+or the [blind SPI replay](docs/replays/blind-swap.html) in a browser. On GitHub,
+download the HTML first. Both files include the recorded public runs and work
+offline. [Reproduce the captures](docs/replays/) to check the underlying RTL.
 
-| Verification Layer | Measured Result |
-|---|---|
-| **IHP 130 nm CMOS5L GDS Sign-off** | **PASS @ 60 MHz** — 28.8% effective utilization, **+3.5512 ns** slow setup slack, **+0.0997 ns** fast hold slack, **0 DRC / LVS / antenna / slew / cap / setup / hold violations** across all 3 corners ([CI run](https://github.com/MikeKovetsky/proteus/actions/runs/45097155765)) |
-| **Tiny Tapeout KLayout Precheck** | **PASS** — `Precheck passed for tt_um_mikekovetsky_proteus.gds!` |
-| **Routed Gate-Level Simulation** | **130 / 130 PASS** (`FAIL=0, SKIP=0`) on extracted IHP 130 nm netlist |
-| **Independent 3rd-Party Protocol Oracles** | **6 / 6 PASS** against unmodified `cocotbext-uart`, `cocotbext-i2c`, and `cocotbext-spi` (`test/oracle/`) |
-| **Flagship Novelty: *"Learn It, Become It"*** | **82 / 82 PASS** — active black-box SPI/I2C probing through real pins → minimal automaton inference → standalone 5–6 MHz SPI & 400 kHz I2C hardware clones (`learn/`) |
-| **Golden-Model Lockstep & Mutants** | **323 / 323 traces** (3,050,238 clocks) match; **21 / 21** RTL mutants killed |
-| **Tang Nano 9K FPGA Bitstream** | **PASS @ 27.00 MHz** direct crystal (`Fmax = 28.75 MHz`, 43% LUT4, 35% DFF, 8/26 BSRAM) — unmodified `src/` RTL (`fpga/tang_nano_9k/`) |
-| **Proteus × Qubx Hardware Risk Gate** | **4 / 4 PASS** — 150.0 ns NewOrder / 83.3 ns Cancel bypass (**0.0 ns jitter**), 1-clock TCAM & fat-finger guard, 6-clock (100.0 ns) mid-packet physical `P4` kill-switch (`examples/qubx_risk_gate/`) |
+## Learn an exchange. Move a cancel by one clock.
 
-<details>
-<summary><strong>Annotated 130 nm Die Layout (8×4 Tiles, 28.8% Utilization)</strong></summary>
+![Measured second race on order 1. A tie cancels 60 shares, leaving 40 bought. A cancel one clock later lets another 40 execute, leaving 80 bought.](docs/img/one-clock.svg)
 
-![Proteus Annotated 130 nm IHP CMOS5L Die Layout](docs/img/chip_annotated.png)
+Start with a 100-share buy. The first 40 shares fill. At the next match,
+the venue gives a simultaneous cancel priority. Delay that cancel by **16.67 ns**
+and a second 40 shares fill. Now the venue retransmits the last execution.
+Can your client tell the two identical quantities apart?
 
-</details>
+From the repository root with the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build) installed, run
 
----
-
-## Quick Interactive Demo (No Hardware Needed)
-
-Run the live **Proteus × Qubx 60 MHz Hardware Pre-Trade Risk Gate & Port-3 Logic Analyzer** right in your terminal via Verilator:
-
-```bash
+```sh
 source ~/oss-cad-suite/environment
-make -C examples/qubx_risk_gate demo
+make -C examples/mystery_exchange demo
 ```
 
-Hotkeys: `[N]` NewOrder (`150.0 ns`, 0 jitter) · `[X]` Cancel bypass (`83.3 ns`) · `[F]` Fat-Finger guard · `[R]` Rogue Algo flood · `[K]` Kill-Switch (`P4`) · `[M]` Mid-Packet Kill + Port-3 waveform zoom.
+Open the printed `replay.html` offline. Choose **Swap** and press **Tie**.
+Then choose **Test** to see the shortest history that breaks each of four
+deliberately faulty clients. On the late-cancel path, `24 44 44 72` means
+two fills, a replay and a cancellation. The correct position is **80**.
+Counting every fill message gives 120. Deduplicating by size gives 40.
 
----
+The [Mystery Exchange](examples/mystery_exchange/) hides two fill schedules
+and six tie rules. The learner sees only replies decoded by a Proteus UART.
+It freezes a 16-state model and a 261-row image before the reveal. A second
+Proteus drives both race edges. The original venue and its replacement agreed
+on **12,890 event bytes**, including 960 state, order and timing combinations
+at offsets held out of training. [Replay the captures through Qubx](examples/mystery_exchange/#offline-qubx)
+to see why position and order status deserve separate checks.
 
-## Repository Map
+## Let someone else choose the peripheral
 
-1. **[WRITEUP.md](WRITEUP.md)** — Competition verification write-up, architecture tradeoffs, measured sign-off evidence, and honest AI-usage disclosure ([notes/ai-usage.md](notes/ai-usage.md)).
-2. **[docs/architecture.md](docs/architecture.md)**, **[docs/isa.md](docs/isa.md)**, **[docs/programming.md](docs/programming.md)** — Machine architecture, complete RTL v2 ISA/table reference, and step-by-step protocol programming guide.
-3. **[src/](src/)** & **[docs/info.md](docs/info.md)** — Synthesizable RTL v2 Verilog (`tt_um_mikekovetsky_proteus`), pinout, host nibble link, loader, and Port-3 trace buffer.
-4. **[learn/](learn/)** — *"Learn it, become it"*: active black-box protocol reverse engineering & drop-in hardware cloning (MicroPython-subset host for RP2350).
-5. **[examples/qubx_risk_gate/](examples/qubx_risk_gate/)** — Inline 60 MHz pre-trade risk gate & physical kill-switch integrating with [xLydianSoftware/Qubx](https://github.com/xLydianSoftware/Qubx).
-6. **[fpga/tang_nano_9k/](fpga/tang_nano_9k/)** — Open-source Gowin bitstream build (`yosys` + `nextpnr-himbaechel` + `gowin_pack`), Pico 2 MicroPython firmware (`pico2_host.py`), and [WIRING.md](fpga/tang_nano_9k/WIRING.md).
-7. **[test/](test/README.md)** & **[bakeoff/](bakeoff/README.md)** — Pin-level tests (`make -C test parallel SIM=verilator`), independent third-party oracles (`test/oracle/`), lockstep/mutant suites, and the 3-architecture simulator bake-off.
+With the same simulator environment, try the public card first.
 
-Licensed under Apache 2.0, the same license as the Tiny Tapeout template.
+```sh
+LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json
+```
+
+Open the new `replay.html`. Try **Locked**, **After unlock**, **Read again**
+and **Flip 1 SRAM bit**. The public SPI device reveals `PROTEUS!` exactly once
+after three separate commands. The replacement uses **109 of 512 rows**.
+At 6 MHz the unchanged controller saw the same sampled bits across **3,606
+transactions** and caught a one-bit error in the replacement.
+
+For a fresh secret, run `LEARN_JOBS=2 python3 -m learn.challenge` or
+`make -C examples/mystery_exchange random`. Both challenges let a referee
+keep a digest before revealing the answer. Each explores a defined family of
+devices. The [blind swap guide](examples/blind_swap/) and [learner guide](learn/)
+explain the assumptions, negative controls and limits.
+
+## Why it fits
+
+Two 512×32 SRAMs deliver **one 64-bit row per clock**. A row can drive pins,
+shift data, step a CRC and choose the next row together. One four-way branch
+distinguishes neither input, either input or both on the same clock. A shared
+16-rule masked classifier dispatches a byte in one clock. The compiler spends
+table space to keep these decisions predictable.
+
+The same [program library](bakeoff/cand_table/programs/) includes UART, SPI,
+I²C, 1-Wire, PS/2, WS2812B, low-speed USB and 10BASE-T. The Ethernet receiver
+uses both clock edges for 8.33 ns sampling resolution at 60 MHz.
+
+| Explore | Start here |
+|---|---|
+| Program the chip | [Worked UART](docs/programming.md) · [ISA and assembler](docs/isa.md) · [Pins, loader and trace](docs/info.md) |
+| Follow a design decision | [Three candidate machines](bakeoff/) · [RTL](src/) · [Engineering log](notes/ai-usage.md) |
+| Reproduce an experiment | [Flash and I²C replacements](learn/) · [One-row exchange rule change](examples/adversarial_exchange/) · [Qubx order gate](examples/qubx_risk_gate/) |
+| Check the evidence | [Test guide](test/) · [Recorded results](docs/verification.json) · [Tang Nano 9K and Pico 2](fpga/tang_nano_9k/WIRING.md) |
+
+**Hardware status.** Proteus targets 8×4 Tiny Tapeout tiles in IHP 130 nm CMOS5L.
+The current revision passed 130/130 pin tests on each of Icarus, Verilator
+and a mapped pre-layout netlist. The cycle model and RTL agreed for 3,054,352
+clocks. The tests caught all 23 planted RTL faults.
+
+An [earlier revision](WRITEUP.md#4-verification) passed layout, precheck
+and routed simulation at 60 MHz with 28.8% effective utilization within
+the allocation. The [GDS workflow on main](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
+reports timing, precheck and routed pin tests for each revision. Physical
+FPGA and silicon tests are pending.
+
+[Apache 2.0](LICENSE) · `tt_um_mikekovetsky_proteus`

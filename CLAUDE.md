@@ -1,19 +1,16 @@
-# protoemu
+# Proteus · Requirements, evidence and engineering history
 
-An entry for Jane Street's
-[protocol-emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/): a small
-programmable chip that speaks UART, SPI and I2C in simulation and is meant to run protocols it was not designed
-for (the stranger test has not run). AI agents build and review
-it with tests as gates, and the chip goes out on Tiny Tapeout's IHP shuttle.
+Proteus is a programmable protocol emulator for [Jane Street’s ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
+The [SPI swap](examples/blind_swap/) and [Mystery Exchange](examples/mystery_exchange/)
+exercise the same idea. A host learns a device from transactions, compiles
+a standalone program and swaps the replacement into the original test.
+The [offline replays](docs/replays/) show what the observer saw.
 
-Status, 2026-11-22, 12:40 PST: **the program fixes are on `main`.** 12 of the 15 requirement lines are MET, several
-of them in simulation only. R11 (the write-up), R13 (submission) and R14 (novelty) are not. Two pieces of work are
-open besides them: the pin tests must fail on netlist mutants, which they don't yet, and five program gaps must be
-closed or waived before submission. Mike resumed the project on 2026-11-21 ("resume until all requirements are
-met") and set the order ("let's complete without novelty first and then right after it brainstorm how to make it
-novel"). The RTL core matches the golden model on every recorded clock, and the real chip, with both SRAMs, passes
-Tiny Tapeout's whole flow with setup, hold, slew and capacitance limits met at 60 MHz (max-fanout warnings remain).
-"Progress" below has the history, and "Open work" says where each open piece stands.
+Start at the [current checklist](#local-recheck-on-2026-12-12) for status,
+the [verification write-up](WRITEUP.md#4-verification) for measurements and
+the [operating rules](#rules-for-agents-working-here) for repository constraints.
+Use [the test guide](test/) for current commands. The dated plan, earlier
+checklists, tool notes and progress reports retain their original context.
 
 ## The competition, from the post (read 2026-11-16)
 
@@ -79,6 +76,50 @@ Tiny Tapeout's whole flow with setup, hold, slew and capacitance limits met at 6
 
 Every line comes from the post. The builder and the reviewer each mark it MET or NOT MET with evidence (a file, a
 test, a CI run). Nothing is submitted with a NOT MET line unless Mike has waived it in writing.
+
+### Local recheck on 2026-12-12
+
+The [verification record](WRITEUP.md#4-verification) identifies the tested
+RTL by fingerprint. The layout at `2cae77c` predates selected SPI reset and
+trace changes. For R6, R7 and routed R12, check the [GDS run for the exact
+commit](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain).
+The local checklist records the evidence available before pushing.
+R11 still needs human review. R13 and R14 remain open.
+
+The [pre-submission review](notes/pre-submission-review.md) tracks twelve
+repairs and includes a runnable check for the three priority findings.
+The gate now drains a request that starts disabled, the public SPI clone
+reports explicit lead, trail and deselect times, and the compiler rejects
+FIFO conditions that conflict with the final input map.
+
+The [Mystery Exchange](examples/mystery_exchange/) adds evidence for R2
+and R10 using only new programs and host software. The public run recovered
+16 states and 96 transitions. A 261-row replacement matched 12,890 event
+bytes. The [replays](docs/replays/) archive both public examples.
+
+| # | Status | Evidence |
+|---|---|---|
+| R1 | MET | IHP template history and 8×4 allocation in `info.yaml` |
+| R2 | MET in simulation | The public [SPI challenge](examples/blind_swap/) matched 3,606 controller transactions. The general learner and read-window scan produced identical 901-byte programs. The 29-transaction flash swap remains separate. The [exchange](examples/adversarial_exchange/) loads a scheduler and two venue images through the same pins. One SRAM row changes both ties and leaves all 64 strict schedules identical |
+| R3 | MET in simulation | 130 RTL pin tests, six protocol oracles and four paired I2C read tests. The incompatible historical v1 plain-read expectation is documented in `test/README.md` |
+| R4 | MET structurally | `test/synth/check_resets.py` traces 2,114 asynchronous resets, plus reset and reload tests. Exhaustive convergence is unproven |
+| R5 | MET in simulation | `test_reset_reload_run_again` exercises reset and reload. Physical deselection remains untested |
+| R6 | NOT MET by local checks | 9.542 ns pre-wire decision estimate. Check setup and hold in each corner of the GDS report |
+| R7 | NOT MET by local checks | Check both the GDS and precheck jobs. The prior build had 150 maximum-fanout warnings per corner |
+| R8 | MET in the candidate tree | The published tree must include the new SPI and exchange demonstrations, replays, testbenches and CI scripts |
+| R9 | MET | [Architecture](docs/architecture.md), [ISA](docs/isa.md), [host protocol](docs/info.md) and [programming guide](docs/programming.md) cover live trace masks and the full input map. [SPI timing](learn/#reset-and-timing) covers transaction boundaries |
+| R10 | MET for the tested programs | 73/73 compiler tests, 14/14 table benches and the worked 8E1 example passed. All 768 classifier comparisons passed across the three widths |
+| R11 | NOT MET | [Competition draft](WRITEUP.md) and [AI contribution log](notes/ai-usage.md) updated. Human review remains open |
+| R12 | MET before layout only | All 130 pin tests passed on the mapped IHP netlist. Repeat on the new routed netlist |
+| R13 | NOT MET | No submission made in this review |
+| R14 | NOT MET pending assessment | The SPI challenge freezes an isolated learner's image before reveal, then verifies the controller transcript, a one-bit fault and an empty socket. The judge-run hardware swap and the separate unseen protocol exercise remain open |
+| R15 | MET | Apache-2.0 in `LICENSE` |
+
+### Historical checklist through 2026-11-22
+
+The checklist and development plans below record earlier decisions. The
+[local recheck](#local-recheck-on-2026-12-12) above supersedes their status
+figures. The [agent rules](#rules-for-agents-working-here) still apply.
 
 | # | Requirement | Status | Evidence |
 |---|---|---|---|

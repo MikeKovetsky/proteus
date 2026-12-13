@@ -1,0 +1,326 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: © 2026 Mike Kovetsky
+     SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proteus · Mystery Exchange</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --ink:var(--foreground, light-dark(#172432,#e7eff5));
+  --sub:var(--muted-foreground,light-dark(#576576,#a4adc1));
+  --line:var(--border,light-dark(#d9dfe5,#324151));
+  --surface:var(--card,light-dark(#f7f9fb,#1c2530));
+  --sea:light-dark(#007365,#5ed7c1);
+  --blue:light-dark(#315acd,#90afff);
+  --orange:light-dark(#af3b19,#ff9c78);
+  --round:var(--radius,10px);
+  --mono:var(--font-mono,ui-monospace,monospace)
+}
+*{box-sizing:border-box}
+body{max-width:820px;margin:0 auto;font:14px/1.46 var(--font-sans,system-ui,sans-serif);color:var(--ink)}
+[hidden]{display:none!important}
+button,select{background:var(--surface);border:1px solid var(--line);border-radius:calc(.8 * var(--round));font:inherit;font-size:13px;min-height:34px;color:inherit;cursor:pointer;padding:5px 10px}
+button:hover,select:hover{border-color:var(--sub)}
+button:disabled{opacity:.5;cursor:default}
+header,nav,.row,.range,.metrics,.flow,.steps,.rules{display:flex;gap:10px;align-items:center}
+header,.row{justify-content:space-between;flex-wrap:wrap}
+header{padding-block:6px 14px}
+header,.tag{font:600 11px/1.5 var(--mono);color:var(--sub);letter-spacing:.065em;text-transform:uppercase}
+header span:first-child{color:var(--sea)}
+nav{gap:5px;padding-bottom:10px}
+nav button{flex:1;white-space:nowrap;font-weight:500}
+nav button[aria-pressed=true]{color:var(--sea);border-color:var(--sea);background:color-mix(in srgb,var(--sea) 9%,transparent)}
+h2{font:600 20px/1.25 var(--font-sans,system-ui,sans-serif);letter-spacing:-.035em;margin:8px 0}
+p{margin:6px 0 12px}
+small,.note{color:var(--sub);font-size:12px}
+.metrics{margin:14px 0;gap:0}
+.metrics>div{display:grid;gap:3px;flex:1}
+.metrics>div+div{border-left:1px solid var(--line);padding-left:16px}
+.metrics b{font:600 29px/1.17 var(--mono);letter-spacing:-.05em}
+.teal{color:var(--sea)}
+.blue{color:var(--blue)}
+.bad{color:var(--orange)}
+.box{border:1px solid var(--line);padding:16px;border-radius:var(--round);margin:12px 0}
+.range{margin:9px 0 11px}
+input{accent-color:var(--blue);min-width:30px;width:100%;margin:0;cursor:pointer}
+.range button{font:14px var(--mono);min-width:34px}
+output,.mono,code{font:13px var(--mono);overflow-wrap:anywhere}
+output{font-weight:600;color:var(--blue)}
+.wave{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start}
+.labels{font:12px/30px var(--mono)}
+svg{display:block;width:100%;height:90px}
+.axis{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th{font-size:12px;color:var(--sub);font-weight:500}
+td,th{padding:7px 5px 7px 0;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tbody td:not(:first-child){font-family:var(--mono)}
+table+small{display:block;margin-top:8px}
+td b{font-weight:580}
+#policies td{font-family:inherit}
+#policies td span{display:block;color:var(--sub);font:12px var(--mono)}
+#pick{max-width:100%}
+.step{flex:1;display:grid;gap:3px}
+.step strong{font:600 22px var(--mono)}
+code{overflow-wrap:anywhere;white-space:normal}
+details{margin:12px 0}
+summary{cursor:pointer}
+details code{display:block;font-size:11px;line-height:1.5;padding:4px 0}
+#qtable td:nth-child(2){font:12px var(--mono)}
+#qtable td:first-child{text-align:left}
+#qtable td:last-child{font-size:12px}
+@media(max-width:515px) {
+ body{font-size:13px}
+ header,.tag{font-size:10px}
+ header{gap:2px}
+ h2{font-size:18px}
+ nav button{padding:4px;font-size:12px}
+ .metrics b{font-size:24px}
+ .metrics>div+div{padding-left:9px}
+ .wave{gap:7px}
+ .box{padding:12px}
+ .axis span:nth-child(even){visibility:hidden}
+ .labels,th,small,.note{font-size:11px}
+ table,td,output{font-size:12px}
+ #qtable td,#qtable td:nth-child(2),#qtable td:last-child{font-size:10px}
+ .step strong{font-size:18px}
+}
+</style>
+<main>
+<header><span>Proteus / Mystery exchange</span><span>RTL simulation · 60 MHz</span></header>
+<nav aria-label="Experiment">
+ <button id="learnTab">1 · Learn</button>
+ <button id="swapTab">2 · Swap</button>
+ <button id="breakTab">3 · Test</button>
+ <button id="accountTab" hidden>4 · Qubx</button>
+</nav>
+<section id="learn" hidden>
+ <h2>What rules did the venue keep secret?</h2>
+ <p>Two 100-share buys are open. Each match fills part of an order. A cancel targets the current revision. When they tie, the venue’s rule can change after each fill.</p>
+ <div class="steps box" id="discovery"></div>
+ <div class="row"><b>Recovered from UART replies</b><button id="reveal">Reveal rules</button></div>
+ <table id="policies"><thead><tr><th>Order</th><th>First match</th><th>Second</th><th>Third</th></tr></thead><tbody></tbody></table>
+ <small id="sealed"></small>
+ <p id="learning"></p>
+ <div class="row"><b>Challenge the comparison</b><button id="flip">Flip one SRAM bit</button></div>
+ <p id="testResult" class="mono"></p>
+ <details><summary>Commitment and frozen program</summary><div id="digests"></div></details>
+</section>
+<section id="swap">
+ <h2>How much did the second match buy?</h2>
+ <p id="setup"></p>
+ <div class="box">
+  <div class="row"><label for="offset">Second cancel relative to match</label><output id="delta" for="offset"></output></div>
+  <div class="range">
+   <button id="less" aria-label="Cancel one clock earlier">−</button>
+   <input id="offset" type="range" min="-16" max="16" value="1">
+   <button id="more" aria-label="Cancel one clock later">+</button>
+   <button id="tie">Tie</button>
+  </div>
+  <div class="wave">
+   <div class="labels"><div class="teal" id="match"></div><div class="blue" id="cancel"></div><div id="decision"></div></div>
+   <div><svg id="wave" role="img" viewBox="0 0 400 90" preserveAspectRatio="none"></svg>
+     <div class="axis"><span>12</span><span>20</span><span>28</span><span>36</span><span>44</span><span>52</span></div>
+   </div>
+  </div>
+  <small>Clocks after ARMED. Shading covers the time from the first request to the decision.</small>
+ </div>
+ <div class="metrics" aria-live="polite">
+  <div><span class="tag">Correct shares</span><b id="truth" class="teal"></b></div>
+  <div><span class="tag">Dedup by size</span><b id="size"></b></div>
+  <div><span class="tag">Book twice</span><b id="twice"></b></div>
+ </div>
+ <p id="outcome"></p>
+ <table><thead><tr><th>Wire event</th><th>Revision</th><th>Original</th><th>Clone</th><th>Shares</th></tr></thead><tbody id="events"></tbody></table>
+ <small id="matched"></small>
+</section>
+<section id="break" hidden>
+ <h2>Find the shortest failing history</h2>
+ <p id="breadth"></p>
+ <div class="row"><label for="pick">Injected client error</label><select id="pick"></select></div>
+ <div class="metrics">
+  <div><span class="tag">Correct shares</span><b id="right" class="teal"></b></div>
+  <div><span class="tag">Client shares</span><b id="wrong"></b></div>
+  <div><span class="tag">Error</span><b id="error" class="bad"></b></div>
+ </div>
+ <p id="why"></p>
+ <table><thead><tr><th>Request</th><th>Reply</th><th>Byte</th><th>Correct</th><th>Client</th></tr></thead><tbody id="witness"></tbody></table>
+ <small id="shortest"></small>
+</section>
+<section id="account" hidden>
+ <h2>One execution, two notification orders</h2>
+ <p id="accountText"></p>
+ <table><thead><tr><th>First notification</th><th>Status changed on replay</th><th>Position errors</th></tr></thead><tbody id="controls"></tbody></table>
+ <div id="detail">
+  <div class="row" style="margin-top:18px"><b>Shortest observed case</b><button id="reverse">Reverse notifications</button></div>
+  <p id="sequence" class="note"></p>
+  <table id="qtable"><thead><tr><th>Receipt</th><th>Status</th><th>New deal</th><th>Shares</th></tr></thead><tbody></tbody></table>
+ </div>
+ <small>The adapter expands a match into a fill and a rejected cancel. Both runs use synthetic prices and times and the same trade ID on replay. No live account.</small>
+</section>
+</main>
+<script type="application/json" id="report">__EVIDENCE__</script>
+<script>
+const $=id=>document.getElementById(id), d=JSON.parse($('report').textContent);
+const r=d.receipt, stats=r.stats;
+const text=(id,value)=>{$(id).textContent=value;};
+const signed=n=>n>0?'+'+n:String(n).replace('-','−');
+const hex=n=>n.toString(16).toUpperCase().padStart(2,'0');
+const count=n=>n.toLocaleString('en-US');
+function row(element, fields){
+  const tr=element.insertRow();
+  for(const field of fields) tr.insertCell().textContent=field;
+  return tr;
+}
+function tab(name){
+  for(const id of ['learn','swap','break','account']){
+    $(id).hidden=id!==name;
+    $(id+'Tab').setAttribute('aria-pressed',String(id===name));
+  }
+}
+for(const id of ['learn','swap','break','account']) $(id+'Tab').onclick=()=>tab(id);
+for(const [n,what] of [[stats.queries,'Queries'],[stats.states,'States'],[stats.entries,'SRAM rows']]){
+  const step=document.createElement('div');
+  step.className='step';
+  step.appendChild(document.createElement('strong')).textContent=count(n);
+  step.appendChild(document.createElement('small')).textContent=what;
+  $('discovery').appendChild(step);
+}
+const policies=$('policies').tBodies[0];
+let revealed=false;
+function showRules(){
+  policies.replaceChildren();
+  r.rules.clips.forEach((clips,i)=>{
+    const tr=row(policies,[i+1,...clips.map(c=>c+' sh')]);
+    [...r.rules.ties[i]].forEach((rule,k)=>{
+      tr.cells[k+1].appendChild(document.createElement('span')).textContent=
+          revealed?(rule==='F'?'Fill on tie':'Cancel on tie'):'• • •';
+    });
+  });
+  text('reveal',revealed?'Hide priority':'Reveal priority');
+  text('sealed',revealed?'All six sizes and all six priorities matched the sealed card.':'The original venue was committed before probing. The learned program was frozen before reveal.');
+}
+$('reveal').onclick=()=>{revealed=!revealed;showRules();};
+showRules();
+text('learning','A Proteus UART receiver decoded '+count(stats.frames)+' replies. The isolated learner inferred a state table. Two cancel probes distinguish all '+d.proof.distinct_signatures+' states.');
+for(const [name,value] of [['Venue',r.commitment],['Receipt',d.receipt_sha256],['Program',r.files['clone.bin']]]){
+  const code=$('digests').appendChild(document.createElement('code'));
+  code.textContent=name+'  '+value;
+}
+let damaged=false;
+function mutation(){
+  const m=d.mutation;
+  $('testResult').className='mono '+(damaged?'bad':'teal');
+  text('testResult','Order 1 · first match · original '+hex(m.expected)+' / clone '+hex(damaged?m.observed:m.expected)+
+       (damaged?' · mismatch at row '+m.row:' · matched'));
+  text('flip',damaged?'Restore program':'Flip one SRAM bit');
+}
+$('flip').onclick=()=>{damaged=!damaged;mutation();};
+mutation();
+function scope(t){
+  const x=tick=>(tick-12)*10;
+  let svg='';
+  for(let tick=12;tick<=52;tick++)
+    svg+='<path d="M'+x(tick)+' 0v90" stroke="var(--line)" opacity="'+((tick-12)%8===0?1:.36)+'"/>';
+  svg+='<rect x="'+x(Math.min(t.match,t.cancel))+'" width="'+(x(t.decision)-x(Math.min(t.match,t.cancel)))+'" height="90" fill="var(--sub)" opacity=".12"/>';
+  const labels=[];
+  [[1,'match','Match','var(--sea)'],[2,'cancel','Cancel','var(--blue)'],[4,'decision','Armed ↓','var(--ink)']].forEach(([mask,id,name,color],i)=>{
+    const y=level=>30*i+(level?6:24);
+    labels.push(name+' '+signed(t[id]));
+    text(id,labels[i]);
+    let level=0, path='';
+    for(const [tick,line] of t.pins){
+      if(tick<=12) level=line&mask;
+      else if(tick<=52 && (line&mask)!==level){
+        if(!path) path='M0 '+y(level);
+        level=line&mask;
+        path+='H'+x(tick)+'V'+y(level);
+      }
+    }
+    svg+='<path d="'+path+'H400" stroke="'+color+'" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+  });
+  $('wave').setAttribute('aria-label',labels.join(', ')+' clocks');
+  $('wave').innerHTML=svg;
+}
+function eventName(t){
+  const m=t.decoded;
+  if(!t.order) return 'Replay #'+m.revision;
+  return m.kind==='closed'?'Already closed':(m.kind==='fill'?'Fill ':'Cancel ')+m.qty;
+}
+text('setup','Order 1 already bought '+r.rules.clips[0][0]+' of 100 shares. Move its second cancel by a clock. The venue resends the result, then we cancel any remainder.');
+text('matched',count(d.events)+' matching wire events across the experiment. The columns show hexadecimal UART bytes before and after the swap.');
+function race(){
+  const dt=Number($('offset').value), tape=d.fork[dt+16], t=tape[1], p=tape[3].positions;
+  text('delta',dt?signed(dt)+' clk · '+(Math.abs(dt)*1000/60).toFixed(1)+' ns '+(dt<0?'early':'late'):'Same clock');
+  $('less').disabled=dt===-16;
+  $('more').disabled=dt===16;
+  scope(t);
+  for(const [id,client] of [['truth','correct'],['size','same_quantity'],['twice','duplicate']]){
+    text(id,p[client]);
+    $(id).className=p[client]===p.correct?'teal':'bad';
+  }
+  const msg=t.decoded.kind==='cancel'?'The cancel won. Repeating a cancellation adds no shares.':
+    p.same_quantity!==p.correct?'Same size, different revisions. Both fills count. The repeat of revision 2 does not.':
+    'Revision 2 adds '+t.decoded.qty+' shares. Booking its replay would add those shares twice.';
+  text('outcome',msg);
+  $('events').replaceChildren();
+  for(const f of tape){
+    const tr=row($('events'),[eventName(f),f.decoded.revision||'–',hex(f.original),hex(f.event),f.positions.correct]);
+    tr.cells[3].className='teal';
+  }
+}
+function move(n){$('offset').value=n;race();}
+$('offset').oninput=race;
+$('less').onclick=()=>move(Number($('offset').value)-1);
+$('more').onclick=()=>move(Number($('offset').value)+1);
+$('tie').onclick=()=>move(0);
+race();
+const names={global_revision:'Shared revision across orders',duplicate:'Count a replay twice',
+             same_quantity:'Deduplicate by size',first_fill:'Stop after first fill'};
+for(const [key,label] of Object.entries(names)){
+  if(d.witnesses[key]) $('pick').add(new Option(label,key));
+}
+text('breadth','We ran all 399 sequences of one to three requests against both circuits. '+Object.keys(d.witnesses).length+' planted accounting errors produced a wrong position.');
+function example(){
+  const w=d.witnesses[$('pick').value];
+  text('right',w.expected);
+  text('wrong',w.actual);
+  text('error',signed(w.actual-w.expected));
+  text('why','This client '+w.description.charAt(0).toLowerCase()+w.description.slice(1));
+  $('witness').replaceChildren();
+  w.trace.forEach((t,i)=>{
+    const label=!t.order?'Replay':'Buy '+t.order+' · '+(t.offset===0?'tie':t.offset>0?'match':'cancel');
+    row($('witness'),[label,eventName(t),hex(t.event),w.expected_path[i],w.actual_path[i]]);
+  });
+  text('shortest','The learned chip reproduced the failure. All '+w.shorter_checked+' shorter nonempty sequences passed for this client.');
+}
+$('pick').oninput=example;
+example();
+if(d.accounts){
+  $('accountTab').hidden=false;
+  const [first,control]=d.accounts.runs;
+  text('accountText','Qubx '+d.accounts.version+' booked every trade correctly. We checked whether a duplicate delivery could still change order status.');
+  for(const run of [first,control])
+    row($('controls'),[run.rejection_first?'Cancel rejection':'Fill',run.changes.length+' / '+run.histories,0]);
+  $('detail').hidden=!first.witness;
+  if(first.witness){
+    let other=false;
+    function account(){
+      const result=other?first.witness.control:first.witness.outcome;
+      text('sequence','Order '+result.observations[0].order+' · '+(other?'Rejection then fill':'Fill then rejection')+
+           ' · UART '+first.witness.case.events.map(hex).join(' '));
+      const body=$('qtable').tBodies[0];
+      body.replaceChildren();
+      for(const obs of result.observations)
+        row(body,[obs.replay?'Replay':'Original',obs.after,obs.booked?'Yes':'No',obs.position]);
+      text('reverse',other?'Use original order':'Reverse notifications');
+    }
+    $('reverse').onclick=()=>{other=!other;account();};
+    account();
+  }
+}
+tab('swap');
+</script>
+</html>

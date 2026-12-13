@@ -10,3 +10,4 @@ synth -top tt_um_mikekovetsky_proteus -flatten
 select -assert-none t:$_DFF_P_ t:$_DFF_N_ t:$_DFFE_PP_ t:$_DFFE_PN_ t:$_DFFE_NP_ t:$_DFFE_NN_ t:$_SDFF_* t:$_SDFFE_* t:$_SDFFCE_* t:$_DLATCH_*
 
 tee -o build/generic_stat.txt stat
+write_json build/generic_netlist.json
