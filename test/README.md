@@ -181,6 +181,10 @@ records, source files and rebuilt program. The private exam stays offline.
 
 ## Gate-level simulation
 
+For the film’s controller test, see [Replay the film on IHP gates](../examples/blind_swap/film/#replay-the-film-on-ihp-gates).
+It exercises the loader and SPI pins on an IHP netlist, including the
+one-bit fault. It runs separately from the 130 pin tests below.
+
 The [synthesis flow](synth/Makefile) fetches two pinned Liberty files on
 first use. Its path estimate excludes routing. To rerun the functional
 mapped tests, set `PDK_ROOT` to a directory containing

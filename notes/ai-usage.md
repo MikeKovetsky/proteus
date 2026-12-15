@@ -850,3 +850,15 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     prepared offline film, bench and review materials. These checks used
     simulation and desktop tools. Public CI for this candidate, human
     review and a physical board test remain separate steps.
+
+83. **Gate replay of The Stand-In, 14 December 2026.** Codex wrote a
+    [pin-level testbench](../examples/blind_swap/film/replay.sv) and
+    [controller check](../examples/blind_swap/film/check_gates.py).
+    With the original controller generating requests and checking the
+    sampled responses, Icarus matched 3,606 transactions and 71,312 bits
+    on each of two functional netlists. One was a fresh IHP mapping.
+    The other came from the `60922cf` layout artifact. Each caught
+    the one-bit change on the fifth transaction of a separate run.
+    The complete logs matched byte for byte. The checker accepted a
+    complete and a short capture and rejected eight altered captures.
+    No wire delays or physical boards were used in these simulations.

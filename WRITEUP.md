@@ -94,6 +94,15 @@ row 73, changed `J` (`4A` hex) to `K` (`4B`). The exhaustive comparison of
 the clean replacement covered 815 reachable pairs and 208,222 transitions
 and resets at the chosen timing.
 
+We also [ran the film program on IHP gates](examples/blind_swap/film/#replay-the-film-on-ihp-gates).
+The test loads all 901 bytes through the pins and holds the host input
+fixed while the controller runs. The freshly mapped circuit and the
+routed netlist from `60922cf` each returned 71,312 correct bits across
+3,606 transactions. A second load with the bad bit produced the same
+failure on transaction five in both circuits. These are functional
+simulations. [Static timing](#routed-checks-on-the-revised-core) uses
+extracted wiring delays from that layout.
+
 On the [original public card](examples/blind_swap/example.json), send `0F`, `30`
 and `96` under three separate chip selects. Send `83` followed by eight dummy
 bytes under the next select. The reply is `FF` followed by `PROTEUS!`.

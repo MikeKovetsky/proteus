@@ -42,6 +42,10 @@ and submits the entry. A fresh reader checks the explanation.
   596 Ethernet cases passed. The film card matched 3,606 transactions and
   208,222 transitions and resets. Playback, captions, fault and repair
   passed at five emulated viewport widths from 320 to 1,380 pixels.
+- [x] **Check the film on IHP gates.** The [standalone gate test](examples/blind_swap/film/#replay-the-film-on-ihp-gates)
+  matched all 71,312 clean reply bits on a fresh mapping and the routed
+  circuit from `60922cf`. Both caught the corrupted program on transaction
+  five. Repeat with the final layout when available.
 - [ ] **Dec 18 · Review.** Have a fresh reader explain the swap and predict
   the fault before revealing it. Mike reviews the claims and
   [AI disclosure](WRITEUP.md#6-how-we-used-ai).
@@ -51,6 +55,7 @@ and submits the entry. A fresh reader checks the explanation.
   to the [test](.github/workflows/test.yaml), [docs](.github/workflows/docs.yaml) and
   [GDS](.github/workflows/gds.yaml) runs. Inspect setup and hold at all
   three corners, fanout warnings, precheck and routed pin results.
+  Save the new routed film transcript alongside the run links.
   Fix failures, then repeat on the new SHA.
 - [x] **Dec 20 · Draft the entry.** Prepared a local submission packet,
   offline film and replay, source bundle, verification record, first-reader

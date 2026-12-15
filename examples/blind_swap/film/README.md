@@ -66,6 +66,57 @@ re-enacts one read using recorded reply bytes. Package geometry, board
 layout, probe counter animation and socket movement illustrate the
 experiment. No physical board was used.
 
+## Replay the film on IHP gates
+
+The [testbench](replay.sv) resets the chip, loads the 901-byte program
+through the nibble port and holds the host input constant. It samples
+MISO as the controller raises SCK. It also checks pin ownership, the
+reply during the high phase and release after deselection. There are
+ten core clocks per bit. The [driver](check_gates.py) uses the existing
+controller to generate requests and again to check the bytes sampled
+from the gates. The expected reply goes only to the checker.
+
+On December 14 both a fresh IHP mapping and the [routed netlist from
+`60922cf`](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815)
+returned the same 71,312 bits over 3,606 transactions. Each then ran
+five more transactions with the changed program. The controller caught
+the first error in the fifth. Together these runs take 1,383,968 core
+clocks per netlist. The IHP models simulate logic without wire delays.
+The [timing report](../../../WRITEUP.md#routed-checks-on-the-revised-core)
+uses the extracted layout.
+
+Use the 6 MHz film run above. Fetch the two open IHP cell models at the
+version recorded in the layout artifact. The driver checks their hashes.
+
+```sh
+pdk=89d42ee6d2fd9b50b86a1aada6fee6673c3e6008
+base="https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/$pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog"
+for part in udp stdcell; do
+    curl -fsSL "$base/sg13cmos5l_${part}.v" -o "$work/$part.v"
+done
+make -C test/synth ihp
+python3 "$film/check_gates.py" --run "$work/run" --models "$work" \
+    --netlist test/synth/build/ihp_netlist.v --capture "$work/mapped.txt"
+```
+
+For the routed check, download the `GDS_logs` artifact from the linked
+run while it is available. Set `layout` to the extracted directory.
+The driver identifies this specific netlist by SHA-256 and prints the
+hash for any other input. For a new layout, keep its commit and artifact
+ID with the log.
+
+```sh
+python3 "$film/check_gates.py" --run "$work/run" --models "$work" \
+    --netlist "$layout/runs/wokwi/final/nl/tt_um_mikekovetsky_proteus.nl.v" \
+    --capture "$work/routed.txt"
+cmp "$work/mapped.txt" "$work/routed.txt"
+python3 "$film/check_gates.py" --run "$work/run" --check-log "$work/routed.txt"
+```
+
+Use `--quick` for the opening six good transactions and the five fault
+transactions. Use it again when checking a short capture. Checking a
+saved log verifies its contents without running a new simulation.
+
 ## Rebuild the local film
 
 Keep the measured Sael take outside Git. The exported `Source` directory

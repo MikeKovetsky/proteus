@@ -21,6 +21,11 @@ The controller keeps its code and its 6 MHz clock. **Every bit it sampled
 matched across 3,606 transactions.** Change one bit in the replacement’s
 memory and the controller catches it on transaction five.
 
+We repeated the test on the [gates from the routed layout](examples/blind_swap/film/#replay-the-film-on-ihp-gates)
+at `60922cf`. All 71,312 reply bits matched again. This simulation checks
+what the gates compute. The [timing report](WRITEUP.md#routed-checks-on-the-revised-core)
+checks the internal paths at 60 MHz with estimated wiring delays.
+
 Proteus is our entry for [Jane Street’s protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 The learner knows the bus and the family of devices. Once loaded, the chip
 must answer on its own before the controller samples the next bit.
