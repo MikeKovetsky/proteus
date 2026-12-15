@@ -1,0 +1,27 @@
+Imagine this is the last working chip of its kind. Your machine still needs it, and nobody makes it anymore.
+
+Take it out, and the controller gets no answer.
+
+In this simulation, the controller checks this wire six million times a second. Slow it down. Right here, it needs a zero.
+
+If that zero arrives here instead, the controller's already read a one.
+
+My laptop can work out the answer. The machine needs something in that socket to put each bit on the wire, on time. That's why we designed Proteus.
+
+We don't have the original chip's source code. So our software sends it commands and watches what comes back.
+
+It turns out there's a trick. Send these three commands in order, and you can read a hidden message. Ask again, and it's gone.
+
+The software figures out the rules and programs Proteus. Now we can disconnect the laptop.
+
+Proteus answers the same controller on its own. There's our message. And the second time, nothing. Just like the original.
+
+We can use that control over timing to catch bugs, too.
+
+Here, one Proteus stands in for a tiny stock exchange. Another controls exactly when I cancel an order.
+
+The first trade goes through. My cancellation arrives just as a second seller turns up. Here, the cancel wins.
+
+Move the cancel one tick later. Now both trades go through, but our trading software only records the first.
+
+We planted that bug. Now, every time we test a fix, we can run that exact race again.

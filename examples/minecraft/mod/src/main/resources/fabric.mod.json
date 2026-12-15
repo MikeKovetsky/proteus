@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "proteus",
+  "version": "${version}",
+  "name": "Proteus Trading Floor",
+  "description": "Two complete Proteus gate-level netlists, programmed through their nibble ports, race a cancel against a match on a walkable trading floor.",
+  "authors": ["Proteus project"],
+  "license": "Apache-2.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["proteus.mod.ProteusMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api-base": "*",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-command-api-v2": "*"
+  }
+}

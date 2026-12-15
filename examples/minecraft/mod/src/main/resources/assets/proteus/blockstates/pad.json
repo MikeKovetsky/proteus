@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "group=0,lit=false": {
+      "model": "proteus:block/pad_0_off"
+    },
+    "group=0,lit=true": {
+      "model": "proteus:block/pad_0_on"
+    },
+    "group=1,lit=false": {
+      "model": "proteus:block/pad_1_off"
+    },
+    "group=1,lit=true": {
+      "model": "proteus:block/pad_1_on"
+    },
+    "group=2,lit=false": {
+      "model": "proteus:block/pad_2_off"
+    },
+    "group=2,lit=true": {
+      "model": "proteus:block/pad_2_on"
+    }
+  }
+}

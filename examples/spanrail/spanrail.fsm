@@ -1,0 +1,175 @@
+# SPDX-FileCopyrightText: © 2026 Mike Kovetsky
+# SPDX-License-Identifier: Apache-2.0
+# SpanRail 1. One machine samples every request edge at 60 MHz. The
+# companion owns queue state and reads only R/P via the trace port.
+# Host packets are specified in README.md. N advances on *every* turn,
+# including the paths that service the two gates. Nlo timestamps commit.
+const WATCH = 4096-5
+const FIRST = 8
+const REST = 15
+const GOOD = 16
+const BAD = 17
+const SHORT = 32
+const TIME = 33
+const LONG = 34
+
+# Four turns either way. Save the shifter around a gate update from
+# channel 3. Even a span that starts during reply readout is serviced.
+macro gates()
+        R=S, N+=1 => rx3: apply
+        N+=1
+        N+=1
+        N+=1 => join
+apply:  S=pop3, N+=1
+        A=d, shift, N+=1
+        B=d, S=R, N+=1
+join:
+end
+
+# Watch SIG every clock, including while changing A and B. Finish any
+# started transfer. All paths reach FIRE exactly three turns after SIG,
+# so its timestamp and the next timeout are independent of poll phase.
+# Entry at phase 1 of an eight-turn loop. The caller owns phases 0 and 7.
+macro listen(SIG, FIRE, LAST)
+        R=S, N+=1 => SIG: two | rx3: apply | skip2
+apply:  S=pop3, N+=1 => SIG: both
+        A=d, shift, N+=1 => SIG: second
+        B=d, S=R, N+=1 => SIG: two | five
+skip2:  N+=1 => SIG: two
+        N+=1 => SIG: two
+        N+=1 => SIG: two
+five:   N+=1 => SIG: two
+        N+=1 => SIG: two | LAST
+both:   A=d, shift, N+=1
+        B=d, S=R, N+=1 => FIRE
+second: B=d, S=R, N+=1 => one
+two:    N+=1
+one:    N+=1 => FIRE
+end
+
+# Enter a multiple of 8 clocks after a rise. During C high there is
+# time to poll for falling C every 8 clocks. During C low we need the
+# exact clock of the next rise. Check T in phase 7. On the deadline
+# itself, both a rise and deselection outrank expiry.
+macro bit_wait(FIRE, DROP)
+high:   use gates()
+        N+=1
+        N+=1
+        N+=1
+        N+=1 => tz: expire | CLK: high | low
+low:    N+=1 => CLK: early | !SEL: DROP
+        use listen(CLK, FIRE, last)
+last:   N+=1 => CLK: early | tz: limit | low
+limit:  N+=1 => CLK: early | !SEL: DROP | expired
+expire: N+=1 => expired
+early:  N+=1
+        N+=1 => FIRE
+end
+
+# Pad releases to respect the minimum response delay. Continue to
+# service gate changes. An unconsumed low reply byte is discarded.
+macro release(NEXT)
+        pop0, N+=1
+        use gates()
+        use gates()
+        use gates()
+        N+=1
+        Q=z, N+=1 => NEXT
+end
+
+machine spanrail
+    in CLK=P2, DI=P3, SEL=P1
+    out Q=P5, A=P6, B=P7
+    order msb
+    crc poly=1 init=0 match=0
+
+boot:   Q=z, A=0, N+=1
+        B=0, N+=1
+idle:   N+=1 => SEL: starting
+        use listen(SEL, select, idle)
+starting: N+=1
+        N+=1
+select: T=WATCH, crc=0, N+=1         # +3 from select
+        K=7, N+=1
+        J=1, N+=1
+        N+=1
+        N+=1 => request             # +8, C cannot rise before +144
+
+# On the first 15 edges, shift and accumulate parity. Send the first
+# 8 bits and next 7 bits ahead of time. The companion cannot act on
+# either until we validate bit 16. The high bit at REST is discarded.
+request: use bit_wait(take, short_frame)
+take:   T=WATCH, shift DI, crc+=DI, N+=1 => kz: end_group
+        K-=1, N+=1
+        N+=1
+        N+=1
+        N+=1 => request
+end_group:
+        N+=1 => jz: tail
+        push1=FIRST, N+=1
+        push1=S, K=6, J-=1, N+=1
+        N+=1 => request
+tail:   push1=REST, N+=1
+        push1=S, N+=1
+        N+=1
+parity: use bit_wait(commit, short_frame)
+commit: T=WATCH, crc+=DI, N+=1
+        N+=1 => c: odd
+        push1=GOOD, N+=1 => stamp
+odd:    push1=BAD, N+=1
+stamp:  push1=Nlo, N+=1             # +6, or input tick +8 after synchronizers
+        J=9, N+=1
+
+# The first reply bit is launched at +89. The second byte can wait
+# in channel 0 for another seven rising edges. A stopped serial clock
+# never stops the gates or the timeout counter.
+reply:  use gates()                 # +8..+87, ten passes of eight turns
+        N+=1
+        N+=1
+        N+=1
+        J-=1, N+=1 => jz: first_bit | reply
+first_bit:
+        S=pop0, K=6, N+=1
+        Q=d, shift, J=1, N+=1
+        use gates()
+        N+=1
+        N+=1                        # +95
+send:   use bit_wait(next_bit, drop_reply)
+next_bit:
+        T=WATCH, N+=1
+        use gates()
+        use gates()
+        use gates()
+        Q=d, shift, K-=1, N+=1 => kz: next_byte   # +16
+        N+=1
+        N+=1
+        N+=1 => more
+next_byte:
+        N+=1 => jz: all_sent
+        S=pop0, K=7, J-=1, N+=1
+        N+=1
+more:   use gates()
+        goto send
+all_sent:
+        N+=1
+        N+=1
+        use gates()
+last_bit: use bit_wait(release_q, drop_reply)
+release_q:
+        use release(trailing)
+trailing:
+        use gates()
+        N+=1 => CLK: trailing
+extra:  use gates()
+        N+=1 => !SEL: idle | !CLK: extra
+        push1=LONG, N+=1 => drain
+
+expired:
+        push1=TIME, N+=1
+        use release(drain)
+drain:  use gates()
+        N+=1 => SEL: drain | idle
+short_frame:
+        push1=SHORT, N+=1 => idle
+drop_reply:
+        use release(idle)

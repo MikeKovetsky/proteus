@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080c12">
+<title>Proteus — Learn &amp; Replace</title>
+<meta name="description" content="Probe a simulated exchange, learn its rules from the wire and program a Proteus chip to take its place. Then flip one memory bit.">
+<link rel="icon" href="./mark.svg">
+<link rel="preload" href="./lib/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./modes.css">
+<link rel="stylesheet" href="./lab.css">
+</head>
+<body class="lab">
+<header>
+  <div class="brand"><img src="./mark.svg" alt="" width="34" height="36"><b>Proteus</b>
+    <div class="modes" aria-label="Experiments" role="group"><a href="./">Race</a><a href="./learn.html" aria-current="page">Learn &amp; Replace</a></div>
+  </div>
+  <div class="actions">
+    <button id="about" aria-label="How it works"><i data-i="book"></i><span>How it works</span></button>
+    <button id="full" class="icon" aria-label="Fullscreen"><i data-i="expand"></i></button>
+  </div>
+</header>
+<main>
+<section id="stage" aria-label="Interactive chip simulation">
+  <canvas id="scene" aria-label="Two devices connected by digital signals. Drag to rotate, pinch or scroll to zoom, and select a component to inspect it."></canvas>
+  <div class="shade"></div>
+  <div class="status"><span class="led"></span><span id="online">Loading circuits</span></div>
+  <div id="session"><span>Simulation · </span>No real trades</div>
+  <button id="racer-tag" class="tag" hidden><strong>Mystery exchange</strong><span>Hides the rules</span></button>
+  <button id="venue-tag" class="tag" hidden><strong>Proteus</strong><span>Listens to replies</span></button>
+  <div id="tools" aria-label="Camera controls">
+    <button class="icon" id="zoom-in" aria-label="Zoom in"><i data-i="plus"></i></button>
+    <button class="icon" id="zoom-out" aria-label="Zoom out"><i data-i="minus"></i></button>
+    <button class="icon" id="home" aria-label="Show both chips"><i data-i="frame"></i></button>
+  </div>
+  <div id="loading" role="status"><div class="spinner"></div>Loading the two circuits…</div>
+  <aside id="inspector" hidden>
+    <button id="close-inspect" class="icon" aria-label="Close inspector"><i data-i="close"></i></button>
+    <div class="eyebrow" id="part-side"></div><strong id="part-name"></strong><div id="part-value" class="mono"></div>
+  </aside>
+  <div class="hints"><span><i data-i="orbit"></i>Drag to orbit</span><span><i data-i="mouse"></i>Scroll to zoom</span><span><i data-i="pointer"></i>Inspect a cell</span></div>
+  <button id="evidence" hidden><i data-i="wave"></i>View evidence</button>
+  <div id="wire" class="mono" hidden></div>
+  <div id="progress"></div>
+</section>
+<section id="lab-console" class="console" aria-label="Learn and replace">
+  <div class="story">
+    <div class="story-head"><div class="eyebrow" id="phase">1/4 · Discover</div>
+      <button id="restart" title="Start over with a different exchange"><i data-i="reset"></i>New rules</button></div>
+    <div role="status" aria-live="polite" aria-atomic="true"><h1 id="headline">Can Proteus copy an exchange?</h1>
+      <p id="explanation">Your browser sends test orders to the <b class="orange">orange exchange</b>. The <b class="blue">blue Proteus chip</b> reads the replies. Your browser learns the hidden rules and loads them into that same chip.</p></div>
+    <div class="buttons">
+      <button class="primary" id="advance" disabled><i data-i="play"></i><span>Probe the exchange</span></button>
+      <button id="detail" hidden></button>
+      <button id="replay-test" hidden><i data-i="reset"></i>Replay</button>
+    </div>
+  </div>
+  <div class="visual">
+    <section id="orders">
+      <div class="head"><h2 id="order-title">Two buyers, 100 shares each</h2></div>
+      <p id="order-intro">In this new experiment, each order can fill in three trades. How many shares will it buy each time?</p>
+      <div class="order"><span>Order 1</span><b>?</b><b>?</b><b>?</b></div>
+      <div class="order"><span>Order 2</span><b>?</b><b>?</b><b>?</b></div>
+    </section>
+    <section id="model" hidden>
+      <div class="head"><h2 id="map-title">Your browser is learning</h2><span class="mono" id="map-count"></span></div>
+      <div class="chart"><svg id="graph" role="img" aria-label="State map recovered from replies" viewBox="0 0 258 139"></svg>
+        <div class="metric"><div><b id="states">0</b> states</div><div><b id="rules">0</b> rules</div><div><b id="frames">0</b> replies</div></div>
+      </div>
+    </section>
+    <section id="memory" hidden>
+      <div class="head"><h2>Proteus program memory</h2><span class="mono" id="written">0 / 512 rows</span></div>
+      <svg id="banks" role="img" aria-label="512 program rows in two memory banks" viewBox="0 0 555 112"></svg>
+      <p id="ram-info">Your browser writes each rule through the chip’s pins.</p>
+    </section>
+    <section id="checking" hidden>
+      <div class="head"><h2>Testing the replacement</h2><span class="mono" id="tested"></span></div>
+      <div id="checks" aria-hidden="true"></div>
+      <p>The sender tries both orders with different timings. Each test compares 240 clock ticks.</p>
+    </section>
+    <section id="trial" hidden>
+      <div class="head">
+        <div class="seg" aria-label="Test order"><button data-order="1" aria-pressed="true">Order 1</button><button data-order="2" aria-pressed="false">Order 2</button></div>
+        <button id="trace">Inspect signals</button>
+      </div>
+      <div class="quick">
+        <label for="delay">Cancel timing</label>
+        <div class="seg" role="group" aria-label="Set cancellation relative to the seller">
+          <button data-offset="-1" aria-pressed="false">1 tick early</button>
+          <button data-offset="0" aria-pressed="false">Tie</button>
+          <button data-offset="1" aria-pressed="false">1 tick late</button>
+        </div>
+      </div>
+      <div class="timing">
+        <button class="icon" id="earlier" aria-label="Move cancel back one tick"><i data-i="minus"></i></button>
+        <input type="range" id="delay" min="-16" max="16" value="5" aria-label="Cancellation relative to the seller, in ticks">
+        <button class="icon" id="later" aria-label="Move cancel forward one tick"><i data-i="plus"></i></button>
+        <output for="delay" id="delta">5 ticks late</output>
+      </div>
+      <p id="attempt" aria-live="polite"></p>
+      <div class="signal original"><span>Recording</span><svg id="before" viewBox="0 0 300 36" preserveAspectRatio="none" aria-label="Original reply"></svg><strong id="expected"></strong></div>
+      <div class="signal replacement"><span>Blue chip</span><svg id="after" viewBox="0 0 300 36" preserveAspectRatio="none" aria-label="Proteus reply"></svg><strong id="observed"></strong></div>
+    </section>
+  </div>
+</section>
+</main>
+<dialog id="info" aria-labelledby="info-title">
+  <div class="head"><div class="eyebrow">Proteus / Learn &amp; Replace</div><button class="icon" data-close aria-label="Close"><i data-i="close"></i></button></div>
+  <h2 id="info-title">How it works</h2>
+  <div id="help-content">
+    <p>Two people each want to buy 100 shares. The exchange decides how many to buy at a time and what happens when a seller and a cancellation arrive together.</p>
+    <ol>
+      <li><b>Listen.</b> Your browser sends test orders to a simulated exchange. The blue Proteus chip receives each reply over a wire, one bit at a time, and passes it to your browser.</li>
+      <li><b>Learn.</b> Each order has four stages, from new to closed. Together the two orders have 16 possible states. Your browser recognizes a state by its six replies when it tests each order with an early, tied or late cancellation.</li>
+      <li><b>Replace.</b> The browser programs the blue chip to act as the exchange. It records the original’s signals and disconnects it. A second Proteus takes the orange socket and sends the seller and cancel signals.</li>
+      <li><b>Check.</b> The browser compares four signals for 240 clock ticks per test. Each tick is one step of the chip clock. Each rule gets one test. Then each change starts a fresh 100-share order. Choose a timing relative to the seller or use − and + to adjust it one tick at a time. With the fault on, the browser flips one bit in the reply row for that trial.</li>
+    </ol>
+    <p>Use <b>New rules</b> for a fresh exchange. The learner knows the six possible inputs and the limits of this family. It sees replies, never the hidden settings. Everything runs on your device in a digital simulation. No real orders are sent.</p>
+    <p><a href="https://github.com/MikeKovetsky/proteus" rel="noreferrer" target="_blank">View the chip source</a></p>
+  </div>
+  <div id="proof" hidden></div>
+  <div class="foot"><button id="download" hidden><i data-i="download"></i>Save evidence</button><button class="secondary" data-close>Return to demo</button></div>
+</dialog>
+<script type="module" src="./lab.mjs"></script>
+</body>
+</html>

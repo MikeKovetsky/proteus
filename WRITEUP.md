@@ -2,24 +2,38 @@
 
 *Mike Kovetsky · [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/) · Tiny Tapeout IHP 130 nm CMOS5L · 8×4 tiles*
 
-We give a controller the same job twice. Between runs we replace its peripheral
-with a chip programmed from observations of the first one. The controller keeps
-its code, its clock and its expectations. We compare what it samples, then
-damage the replacement by one bit and ask the controller to catch us.
+A controller clocks out three commands, then asks for a message. It gets
+eight characters. On the very next read it gets nothing but ones.
+**The first read changes what the chip must do next.** A recording of
+the first reply would fail on the second read.
 
-We tried this on two quite different problems. A locked SPI peripheral reveals
-a secret once. A trading venue decides which orders fill when two requests
-arrive together. Both can run as programs on the **same 512-row machine**.
-The host learns the rules. The hardware makes every time-critical decision.
+[Watch the one-minute swap](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
+and [change one bit](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap#try).
+The film follows a simulation. We held the controller and its timing fixed,
+removed the original device and compared every bit the controller sampled.
+
+Two programs run on the same Proteus design in succession. First, a probe
+program drives the pins while host software chooses questions and infers
+the device’s states from the replies. The software compiles those states
+into a second program. Now the learner exits. The replacement has ten
+60 MHz clocks per SPI bit at 6 MHz. On each clock one memory row controls
+the pins, updates the working state and selects the next row.
+
+We tested two kinds of state. The SPI peripheral remembers whether its
+secret has been read. A trading venue remembers how much of each order
+is left and which event wins a tie. Both replacements fit the same
+512-row memory.
 
 | Public experiment | What we kept secret | What we loaded | What the observer compared |
 |---|---|---|---|
 | [Blind SPI swap](examples/blind_swap/) | Unlock sequence, read aliases, message | 109 rows, 3 rules | 3,606 transactions at 6 MHz |
 | [Mystery Exchange](examples/mystery_exchange/) | Two fill schedules and six tie priorities | 261 rows, 3 rules | 12,890 UART events across 2,548 sessions |
 
-[Open the two offline replays](docs/replays/) to step through the captures.
-These are **simulation results**. The [verification record](#4-verification)
-separates the current RTL from a previous revision that passed physical design.
+[Open the offline replays](docs/replays/) to step through these simulated
+experiments. For a protocol designed after the hardware was fixed, see
+[SpanRail](examples/spanrail/). That test uses a hand-written program and
+a synchronous host. The [verification record](#4-verification) identifies
+the exact revision that passed physical design.
 
 ## 1. Why a state table
 
@@ -73,7 +87,14 @@ source ~/oss-cad-suite/environment
 LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --exhaustive
 ```
 
-On the [public device](examples/blind_swap/example.json), send `0F`, `30`
+The film and the command above use **different cards**. To repeat the
+[film run](examples/blind_swap/film/), substitute `examples/blind_swap/film/card.json`.
+The host made 3,328 queries and loaded 109 rows. Changing bit zero in bank B,
+row 73, changed `J` (`4A` hex) to `K` (`4B`). The exhaustive comparison of
+the clean replacement covered 815 reachable pairs and 208,222 transitions
+and resets at the chosen timing.
+
+On the [original public card](examples/blind_swap/example.json), send `0F`, `30`
 and `96` under three separate chip selects. Send `83` followed by eight dummy
 bytes under the next select. The reply is `FF` followed by `PROTEUS!`.
 Try the same read again and every byte is `FF`. Sixteen read opcodes work.
@@ -210,7 +231,9 @@ definition, explained below.
 
 See the [test guide](test/) for prerequisites, including the IHP cell models
 and the optional Qubx environment. The recorded commands assume the repository
-root with the OSS CAD Suite active.
+root with the OSS CAD Suite active. The SpanRail entry extends the snapshot
+by one day on the same RTL. Its commands rerun the public tests and verify
+the frozen files. Only the referee ran the sealed batch.
 
 <!-- verification:begin -->
 Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools were OSS CAD Suite 2026-11-16 on macOS arm64. Protocol simulations target 60 MHz unless stated.
@@ -225,6 +248,7 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 | Independent UART, SPI and I2C oracles | 6/6 | `cd test/oracle && make -B` |
 | Learner and replacement | 100/100, including 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
 | Public blind SPI rehearsal | 3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected | `LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive` |
+| [SpanRail](examples/spanrail/) with synchronous host, 2026-12-13 | 36/36 public tests covering 99 pin traces over 26,063,779 ticks. [73/73 sealed traces on the first run](examples/spanrail/results/result.json) using the RTL and compiler at `60922cf` | `LEARN_JOBS=2 make -C examples/spanrail test`<br>`python3 -m examples.spanrail.verify` |
 | Lockstep and mutation | 324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression | `make -C test mutants` |
 | Trace buffer | 8/8 including live mask changes | `make -C test trace` |
 | Compiler | 73/73 including final input-map checks | `python3 -m bakeoff.cand_table.test_compiler` |
@@ -245,9 +269,28 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 **Earlier ASIC layout** at [`2cae77c`](https://github.com/MikeKovetsky/proteus/actions/runs/45129121090). 28.8% effective utilization, +3.5512 ns slow setup and +0.0997 ns fast hold at 60 MHz. Precheck and 130/130 routed functional tests passed. DRC, LVS, antenna, setup, hold, slew and capacitance checks passed. OpenSTA reported 150 maximum-fanout warnings per corner.
 <!-- verification:end -->
 
-The earlier utilization measures placement **within the allocated 8×4 tiles**.
-The current SPI reset guard and sticky trace-truncation flag need a new
-layout, precheck and routed simulation. The local [mapped netlist](test/README.md#gate-level-simulation)
+### Routed checks on the revised core
+
+[Commit `60922cf`](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815)
+includes selected SPI reset and the trace-truncation flag. Tiny Tapeout
+precheck and [130/130 routed functional tests](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150967681017)
+passed. The [extracted timing report](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150954088699)
+gave these worst slacks at the 60 MHz target.
+
+| Corner | Setup (ns) | Hold (ns) | Maximum-fanout warnings |
+|---|---:|---:|---:|
+| Fast | +5.1101 | +0.1061 | 147 |
+| Typical | +5.2788 | +0.2836 | 147 |
+| Slow | +3.7451 | +0.5998 | 147 |
+
+The report found zero setup, hold, slew, capacitance, routing, LVS or
+antenna violations. It reports fanout separately. The same 147 drivers
+exceeded the fanout limit of eight in each corner. We traced 139 to
+clock tree leaves and eight to SRAM write-mask paths using the final
+netlist and each corner’s `checks.rpt` in the `GDS_logs` artifact.
+Loads ranged from 10 to 17. The earlier utilization
+figure measures placement within the 8×4 allocation at `2cae77c`.
+The local [mapped netlist](test/README.md#gate-level-simulation)
 uses functional IHP models with zero delay. The reset check follows each
 flop’s asynchronous reset to the synchronizer and catches a disconnected
 reset. The loader writes the SRAMs before RUNNING. Exhaustive reset
@@ -275,11 +318,33 @@ text. Run the listed commands to reproduce the measurements.
   rates through 3 Mbaud, SPI controller modes 0–3, mode 0 targets, 1-Wire,
   PS/2 receive and WS2812B transmit.
 
-## 5. What would make the evidence stronger?
+## 5. What happened on a protocol we didn't choose?
 
-A hidden setting still belongs to a family we designed. Another designer’s
-device, an unseen protocol and a physical controller swap are the next tests
-of generality. The [first frozen host](learn/results/families.jsonl)
+The SPI and exchange fixtures belong to families we designed. For a separate
+test of programmability, an isolated GPT-6.3 Astra session chose a peripheral
+and froze its grader before the implementation team saw the specification.
+It chose [SpanRail](examples/spanrail/), which gates a camera and light over
+two queues of conveyor spans. A belt step on the exact tick of an append
+sees the old queue. A step one tick later can start the new span.
+
+Our hand-written 403-row program and a synchronous host passed
+[73 of 73 hidden traces on the first run](examples/spanrail/results/result.json).
+The [frozen candidate](examples/spanrail/results/candidate.json) uses the
+same RTL and compiler. Proteus samples the serial bus, checks parity and
+timeouts, timestamps commits and drives every output. The host uses the
+trace recorder for reset and travel, orders the events and manages the
+queues. Reversing the on-chip parity branch broke the public example.
+
+This experiment also exposed a limit. Five inputs can each decide a gate
+edge. A machine sees four at most, and sharing turns can hide a one-tick
+deadline difference. The [input cases and argument](examples/spanrail/limits.py)
+spell out the assumptions. The simulation gave the host one decision every
+60 MHz clock. A physical host still has to demonstrate that timing.
+
+### What would make the evidence stronger?
+
+Learning a new device from observations remains a separate challenge.
+The [first frozen host](learn/results/families.jsonl)
 made 106 exact copies, refused 15 devices and missed behavior in 39.
 Seven misses involved an ordinary bank switch that became visible only
 on a later read. A general warning accompanied correct and incorrect copies.
@@ -298,6 +363,12 @@ Mike Kovetsky chose the architecture, the learning direction, the scope of
 RTL v2, the board and the Qubx integration. Claude Code, Opus, Fable, Gemini
 via Antigravity and OpenAI Codex contributed code, tests, reviews and writing.
 The [dated engineering log](notes/ai-usage.md) records the work and corrections.
+Codex created the film from simulation captures, with a synthetic ElevenLabs
+voice. The socket and package movements illustrate the swap. The replies
+and recorded pin transitions come from the Verilator test. The separate
+SpanRail design and referee sessions were AI sessions under the same local
+account. The [public records](examples/spanrail/#how-the-blind-run-was-kept-separate)
+document that procedure and its limits.
 
 Agents built the simulator candidates, RTL, compiler, learning lab, protocol
 oracles, physical design changes, FPGA port and documentation. Separate

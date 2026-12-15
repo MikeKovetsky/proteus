@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "color=0,lit=false": {
+      "model": "proteus:block/lamp_0_off"
+    },
+    "color=0,lit=true": {
+      "model": "proteus:block/lamp_0_on"
+    },
+    "color=1,lit=false": {
+      "model": "proteus:block/lamp_1_off"
+    },
+    "color=1,lit=true": {
+      "model": "proteus:block/lamp_1_on"
+    },
+    "color=2,lit=false": {
+      "model": "proteus:block/lamp_2_off"
+    },
+    "color=2,lit=true": {
+      "model": "proteus:block/lamp_2_on"
+    }
+  }
+}

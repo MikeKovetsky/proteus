@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "lane=0,lit=false": {
+      "model": "proteus:block/lane_0_off"
+    },
+    "lane=0,lit=true": {
+      "model": "proteus:block/lane_0_on"
+    },
+    "lane=1,lit=false": {
+      "model": "proteus:block/lane_1_off"
+    },
+    "lane=1,lit=true": {
+      "model": "proteus:block/lane_1_on"
+    },
+    "lane=2,lit=false": {
+      "model": "proteus:block/lane_2_off"
+    },
+    "lane=2,lit=true": {
+      "model": "proteus:block/lane_2_on"
+    },
+    "lane=3,lit=false": {
+      "model": "proteus:block/lane_3_off"
+    },
+    "lane=3,lit=true": {
+      "model": "proteus:block/lane_3_on"
+    },
+    "lane=4,lit=false": {
+      "model": "proteus:block/lane_4_off"
+    },
+    "lane=4,lit=true": {
+      "model": "proteus:block/lane_4_on"
+    },
+    "lane=5,lit=false": {
+      "model": "proteus:block/lane_5_off"
+    },
+    "lane=5,lit=true": {
+      "model": "proteus:block/lane_5_on"
+    },
+    "lane=6,lit=false": {
+      "model": "proteus:block/lane_6_off"
+    },
+    "lane=6,lit=true": {
+      "model": "proteus:block/lane_6_on"
+    },
+    "lane=7,lit=false": {
+      "model": "proteus:block/lane_7_off"
+    },
+    "lane=7,lit=true": {
+      "model": "proteus:block/lane_7_on"
+    }
+  }
+}

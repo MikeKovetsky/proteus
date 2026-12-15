@@ -1,0 +1,231 @@
+/* Learn & Replace uses the race board and its camera. */
+.lab h1,.lab h2{display:block;white-space:normal;text-wrap:balance}
+.lab .tag strong{font-family:Geist,sans-serif;letter-spacing:.004em;margin:0;font-weight:640}
+.lab .tag span{display:block}
+.lab #about{padding:8px}
+#session,#wire,#evidence{position:absolute}
+#session{top:22px;right:2.5vw;font-size:.88rem;color:#adbdcc}
+#evidence{bottom:14px;right:2.5vw;color:#b0dfea;padding:6px 0}
+#wire{bottom:16px;left:50%;transform:translateX(-50%);color:#d8e7f5;border:1px solid #364351;background:#0b121bed;font-size:.8rem;white-space:nowrap;border-radius:9px;padding:7px 13px;pointer-events:none}
+#wire b{color:var(--cyan);font-weight:500}
+#stage:has(#wire:not([hidden])) .hints span:not(:first-child){display:none}
+.orange{color:#ffab71}.blue{color:#64e5f4}.pass{color:var(--up)}.fault{color:var(--error)}
+#lab-console{grid-template-columns:minmax(0,1.06fr) minmax(0,1fr)}
+.lab .story,.visual{padding:clamp(17px,1.8vw,30px) clamp(22px,2.3vw,43px);min-width:0;display:flex;justify-content:center;flex-direction:column}
+.lab .story{gap:12px;justify-content:space-between}
+.story-head,.buttons,.timing,.signal,.chart{display:flex;align-items:center}
+.story-head{justify-content:space-between}
+#restart{font-size:.86rem;gap:6px}#restart svg{width:15px}
+.lab h1{font-size:clamp(1.39rem,2.05vw,2rem);font-weight:620;letter-spacing:-.043em;line-height:1.15;margin-bottom:8px}
+.lab p,#help-content li{font-size:1rem;color:#b9c6d5;line-height:1.46}
+.lab p b{font-weight:580}
+#explanation{max-width:64ch}
+.buttons{gap:clamp(12px,1.55vw,30px);margin-top:4px;flex-wrap:wrap;row-gap:6px}
+#advance{padding:0 20px;min-width:min(213px,100%);gap:10px}
+#detail,#trace,#replay-test{color:#a8dfea;min-height:34px}
+#detail:hover,#trace:hover,#evidence:hover,#replay-test:hover{color:white}
+.visual{border-left:1px solid var(--line)}
+.visual h2{font-size:1.14rem}
+.visual p{font-size:.93rem;line-height:1.4;margin:7px 0 0}
+.visual .mono{font-size:.82rem;color:var(--cyan);white-space:nowrap}
+.order{margin-top:12px;display:grid;grid-template-columns:.93fr 1fr 1fr 1fr;align-items:center;gap:9px}
+.order span{font-size:.93rem;color:#cfdae7;font-weight:510;white-space:nowrap}
+.order b{font:500 1.14rem var(--mono);height:42px;display:grid;place-items:center;color:#f7b17e;border:1px dashed #8d5b36;border-radius:8px;background:linear-gradient(130deg,#2c211c,#191d23)}
+#orders.solved b{color:#80f5fa;border:1px solid #255966;background:linear-gradient(130deg,#10323f,#12242e)}
+.chart{gap:clamp(20px,3vw,60px);justify-content:center;margin-top:6px}
+#graph{height:156px;max-width:66%;width:auto;flex:1}
+.metric{display:grid;gap:7px;margin-right:4%}
+.metric div{font-size:.9rem;color:var(--muted)}
+.metric b{font:500 1.27rem/1.13 var(--mono);color:#89f4ff;display:block}
+#banks{width:100%;height:auto;max-height:127px;margin-top:13px}
+#checks{display:grid;grid-template-columns:repeat(16,1fr);gap:5px;margin:13px 0}
+#checks i{height:13px;border-radius:3px;background:#273340}
+#checks i.done{background:#51dcb1;box-shadow:0 0 8px #51dcb126}
+.lab .seg{height:37px;margin:0;gap:2px}
+.lab .seg button{padding:0 13px}
+.quick,.timing{gap:6px;color:#c6d3dc;font-size:.875rem}
+.quick{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+.quick label{font-weight:530}
+#trial .quick .seg{flex:1;max-width:75%;height:35px}
+#trial .quick button{padding:0 7px;font-size:.875rem}
+#trial .quick button:nth-child(2){flex:.5}
+#trial .quick button[aria-pressed=true]{background:#173744;color:#8deaf4;box-shadow:inset 0 0 0 1px #2c5e6d}
+.timing{margin:5px 0}
+.timing .icon{width:28px;height:34px;flex-shrink:0}
+.timing input,#scrub{accent-color:var(--cyan);min-width:0;cursor:pointer}
+.timing input{flex:1;margin:0}
+.timing output{font:500 .82rem var(--mono);text-align:right;min-width:112px;color:var(--white)}
+.signal{--color:#ffa467;gap:12px;border-top:1px solid var(--line);padding:8px 0;color:var(--color);font-weight:540;font-size:.92rem}
+.signal.replacement{--color:#67e6f3}
+.signal svg{flex:1;min-width:0;height:36px}
+.signal strong{text-align:right;font:500 .915rem var(--mono);min-width:13ch}
+.signal span{flex:0 0 5.2em}
+#lab-console[aria-busy] :is(.signal,.story [role=status],#detail),
+main:has(#lab-console[aria-busy]) #inspector{visibility:hidden}
+.visual #attempt{font-size:.875rem;color:#c4d1df;margin:0 0 9px}
+#trial .timing{margin-bottom:6px}
+#trial .timing output{white-space:nowrap}
+#info{width:min(650px,94vw)}
+#info:has(#proof:not([hidden])){width:min(760px,96vw)}
+#info h2{font-size:1.55rem;margin:10px 0}
+#info p,#help-content li{font-size:.94rem}
+#help-content ol{padding-left:1.25em;margin:15px 0}
+#help-content li{padding-left:4px;margin-bottom:9px}
+#help-content li::marker{color:var(--amber);font-family:var(--mono)}
+#help-content p+p,#proof p+p{margin-top:10px}
+#proof h3{margin:18px 0 8px}
+#proof details{margin-top:16px;padding-block:12px;border-block:1px solid var(--line)}
+#proof summary{cursor:pointer;color:#a8dfea;font-size:.96rem}
+#proof details[open] summary{margin-bottom:9px}
+#proof .scroll{overflow:auto}
+#proof td,#proof th{font: .78rem var(--mono);padding:7px 4px;white-space:nowrap}
+#proof td:first-child{color:var(--cyan)}
+#proof .wave-area{margin:12px 0;padding:12px}
+#proof .wave-area>div{display:flex;align-items:center;gap:12px;font:.795rem var(--mono)}
+#proof .wave-area>div>span{width:76px}
+#proof .wave-area svg{flex:1;min-width:0;height:41px}
+#proof .wave-area label{display:flex;justify-content:space-between;flex-wrap:wrap}
+#readback{font-family:var(--mono);color:#adc3d4;font-size:.84rem}
+#download{padding-inline:0;color:var(--cyan)}
+.lab .foot{justify-content:flex-end}
+#download{margin-right:auto}
+#no3d{position:absolute;top:50%;transform:translate(-50%,-50%);left:50%;width:min(80vw,430px);text-align:center}
+#no3d b{display:block;font-size:1.24rem;margin-bottom:10px}
+@media(max-height:770px) and (min-width:901px){
+  .lab .story,.visual{padding-block:15px}
+  .lab .story{gap:9px}
+  #session{top:12px}#evidence,#wire{bottom:8px}
+  #graph{height:135px}
+  .lab p{font-size:.93rem}
+}
+@media(min-width:901px) and (max-width:1100px){
+  .lab .story,.visual{padding-inline:18px}
+  .buttons{gap:13px}
+  #advance{padding:0 13px;min-width:168px;font-size:.93rem}
+  .lab .story p{font-size:.945rem}
+  #replay-test,#detail{font-size:.845rem}
+  .timing{gap:4px}
+  .signal{gap:6px}
+}
+@media(max-width:900px){
+  #lab-console{grid-template-columns:1fr}
+  .lab .story,.visual{padding:16px 21px}.lab .story{gap:8px}
+  .visual{border:0;border-top:1px solid var(--line)}
+  .visual section{width:100%}
+  .lab .story h1{font-size:1.53rem}
+  .buttons{gap:19px}
+  #session{top:12px}#evidence{bottom:9px}
+  #wire{bottom:12px}
+  .order{margin-top:9px}
+  .order b{height:36px}
+  #graph{height:134px}.chart{gap:10px}.metric{margin-right:10%}
+  #checks i{height:9px}
+}
+@media(max-width:725px){
+  .lab header{height:59px;padding:0 14px;align-items:center}
+  .lab main{min-height:calc(100dvh - 59px)}
+  .lab #about span{display:none}
+  .lab .tag strong{font-size:.92rem}.lab .tag span{font-size:.8rem}
+  #session{right:15px;font-size:.79rem}
+  .lab .status{font-size:.7rem;left:14px}
+  #wire{bottom:43px;font-size:.72rem;padding:5px 8px}
+  #evidence{bottom:6px;font-size:.79rem;right:14px;gap:5px}
+  #evidence svg{width:15px}
+  .lab .story,.visual{padding:14px 16px}
+  .lab .story h1{font-size:1.32rem;margin-bottom:6px}
+  #explanation{font-size:.925rem}
+  .buttons{gap:13px}
+  #advance{min-width:min(175px,100%);padding:0 14px;font-size:.92rem;gap:6px}
+  #restart,#detail,#replay-test,.visual p{font-size:.85rem}
+  .visual h2{font-size:1.02rem}
+  .visual .mono{font-size:.76rem}
+  .order span{font-size:.845rem}
+  .order b{font-size:1rem}
+  #trial .seg button{padding:0 9px}
+  .signal{font-size:.85rem;gap:6px;padding:5px 0}
+  .signal svg{height:31px}
+  .visual #attempt{font-size:.835rem;margin-bottom:6px}
+  #trial .timing{margin-bottom:3px}
+  .signal strong{font-size:.82rem}
+  .quick{font-size:.845rem;gap:4px;margin-top:8px}
+  #trial .quick button{padding-inline:4px;font-size:.835rem}
+  #trial .quick .seg{max-width:73%}
+  .timing{font-size:.81rem;gap:3px;margin:3px 0}
+  .timing output{min-width:99px;font-size:.735rem}
+  #graph{height:126px}.metric{margin:0}.metric b{font-size:1.13rem}
+}
+@media(max-width:485px){
+  .lab .brand{gap:4px}
+  .lab .brand img{width:24px}
+  .lab .brand b{font-size:1.1rem}
+  .lab .modes a{padding:7px 6px}
+  .lab .tag strong{font-size:.83rem}
+  .lab .tag span{font-size:.745rem}
+  .lab .hints{display:none}
+  .lab #tools{left:10px;right:auto;transform:none}
+  #proof .wave-area>div{font-size:.71rem;gap:5px}
+  #proof .wave-area>div>span{width:63px}
+  #info .foot button{font-size:.815rem}
+  .buttons:has(#replay-test:not([hidden])){gap:12px}
+  .buttons:has(#replay-test:not([hidden])) #advance{min-width:0;padding:0 12px}
+  .buttons:has(#replay-test:not([hidden])) i{display:none}
+  .lab .buttons button:not(.primary){font-size:.82rem}
+  #session{font-size:.73rem}.lab .status{letter-spacing:0}
+  #checks{gap:4px}
+}
+@media(max-width:390px){
+  .lab header{padding:0 8px}.lab .modes{margin-left:2px}
+  .lab .icon,.lab #about{width:32px}
+  .lab .tag{padding-inline:4px}
+  .lab .tag strong{font-size:.78rem}
+  .lab .story,.visual{padding:13px 12px}
+  .lab .buttons{gap:10px}
+  .lab .buttons:has(#replay-test:not([hidden])){gap:8px}
+  .buttons #advance{font-size:.88rem}
+  .lab .buttons button:not(.primary){font-size:.785rem}
+  .lab .eyebrow{font-size:.72rem}
+  .quick label{max-width:48px;line-height:1.18}
+  .timing .icon{width:23px}
+  .lab .foot .secondary{padding:0 9px}
+  .lab .brand img{width:21px}
+}
+@media(max-width:355px){
+  .lab .brand b{display:none}
+  #trial .quick .seg{max-width:none}
+  #trial .quick button{font-size:.81rem}
+  .lab .brand img{width:26px}
+  .lab .buttons #advance{min-width:0;padding-inline:10px}
+  .lab .buttons #advance i{display:none}
+}
+.lab .status,#session{text-shadow:0 0 4px #080c11,0 1px 6px #080c11}
+#follow{margin-top:13px;background:#0a1119;border:1px solid #263545;border-radius:12px;padding:18px 20px}
+#follow h3{margin-top:0}
+.choices,.bitpath,.bits{display:flex;align-items:center}
+.choices{justify-content:space-between;margin-bottom:13px;gap:8px;flex-wrap:wrap}
+.choices .seg button{padding-inline:12px;font-size:.86rem}
+.bitpath{gap:18px;margin:12px 0;font:500 1.02rem var(--mono)}
+.bitpath b{font-weight:500}
+.bits{gap:5px;color:#ffb47c}
+.bits b{border:1px solid #6b452d;border-radius:6px;background:#271f1b;padding:7px 11px}
+#readback,#tick{white-space:nowrap}
+@media(max-width:600px){
+  .bitpath{gap:10px;font-size:.9rem}
+  .bits{gap:3px;flex:1;max-width:292px}
+  .bits b{padding:5px 0;text-align:center;flex:1}
+  #follow{padding:13px 12px}
+  .choices .seg{width:100%}
+  .choices .seg button{padding-inline:4px;font-size:.8rem}
+  #info .wave-area label{font-size:.82rem}
+  #readback{font-size:.75rem}
+}
+@media(max-width:385px){.lab #session span{display:none}}
+@media(max-width:365px){
+  #readback{font-size:.695rem}
+  #info{padding:14px}
+  .choices .seg button{font-size:.76rem}
+}
+@media(max-width:725px){
+  .lab #inspector{top:34px;padding:7px 40px 7px 11px}
+  .lab #inspector strong{font-size:.88rem;margin:2px 0}
+  .lab #part-side,.lab #part-value{font-size:.72rem}
+}

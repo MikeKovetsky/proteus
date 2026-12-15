@@ -83,8 +83,14 @@ The [verification record](WRITEUP.md#4-verification) identifies the tested
 RTL by fingerprint. The layout at `2cae77c` predates selected SPI reset and
 trace changes. For R6, R7 and routed R12, check the [GDS run for the exact
 commit](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain).
-The local checklist records the evidence available before pushing.
-R11 still needs human review. R13 and R14 remain open.
+The [submission roadmap](ROADMAP.md) tracks the next candidate. On
+December 14, the public head was `60922cf`. Its [layout, precheck and
+routed simulation](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815)
+and [regressions](https://github.com/MikeKovetsky/proteus/actions/runs/49074110821)
+passed. These jobs cover the published commit. The local examples and CI
+edits still need their own run.
+R11 still needs human review. R13 and the physical swap remain open.
+The R14 entry includes the [2026-12-13 SpanRail assessment](docs/info.md#spanrail-blind-protocol-test).
 
 The [pre-submission review](notes/pre-submission-review.md) tracks twelve
 repairs and includes a runnable check for the three priority findings.
@@ -97,6 +103,68 @@ and R10 using only new programs and host software. The public run recovered
 16 states and 96 transitions. A 261-row replacement matched 12,890 event
 bytes. The [replays](docs/replays/) archive both public examples.
 
+On 2026-12-13 the [Minecraft trading floor](examples/minecraft/) added a
+playable R2 demonstration. Two copies of the generic netlist matched the
+Verilated pair on 520,212 pin samples over 132 races. Six races also passed
+in the game client. R2 remains a simulation result. The physical and routed
+checks retain their separate status below.
+
+The [browser simulator](examples/trading-floor/) extends the R2 evidence
+with two WebAssembly instances. Its separate comparison with fresh RTL
+matched all 132 schedules and 396 gateway positions. The four-step guide
+calls the scheduler **Sender** and the venue **Exchange**. Run
+`python3 examples/trading-floor/verify.py` to check the lessons and the
+underlying timing.
+
+[Learn & Replace](https://proteus-trading-floor.mkovetsky.chatgpt.site/learn)
+adds a separate interactive R2 check. Proteus receives the original
+exchange’s serial output. A browser learner discovers 96 transitions and
+reloads the receiver as a 261-row replacement. On three exchanges,
+`python3 examples/trading-floor/verify_learning.py` compared 6,930 bytes
+with Icarus and 288 transitions, 198 manual trials and 198 one-bit faults
+with Verilator. The browser engine also checked 198 repairs. The same
+trials now check the displayed timing, outcome, fault and recovery.
+[Project-informed walkthroughs](examples/trading-floor/first-visit.md)
+reviewed how the site explains the swap. These experiments add no
+layout or fabrication claims to R6, R7 or R12.
+
+On 2026-12-14 the [Star Battle experiment](examples/starbattle/) added
+an R2 simulation. Four programmed machines and a modeled shift register
+matched the puzzle chip reconstruction on 1,113 boards per fixed value
+of the floating input. The puzzle clock ran at 100 kHz, one thousandth
+of the published example rate. The 200 kHz control missed the first
+reply. The program uses published rules. R6, R7 and R12 remain unchanged.
+
+The [automatic follow-up](examples/starbattle/discovery/) takes an
+independently reconstructed gate netlist and the frame contract. Host
+software recovers constraints and responses without a board or rule
+table as input. The two generated images each matched 1,113 boards at
+the same simulated 100 kHz. A separate 2,212-query pin experiment never
+found a winner. This extends R2 in simulation only. The symbolic check
+covers the host model before compilation.
+
+The [Star Battle browser demo](examples/starbattle/demo/) adds an R2
+simulation check for the low wire setting. The browser assembles the
+same 427-row program from the recovered data. The bundled code matched
+fresh Icarus and Verilator traces for 12 boards, including both published
+examples. Verilator also matched five faults. This demo uses the same
+100 kHz puzzle clock and modeled adapter. Physical and routed status
+remain unchanged.
+
+The [narrated 3D player](examples/starbattle/film/) reuses that R2
+experiment. Its capture checked 837 snapshots including 780 puzzle
+edges. Offline browser checks covered 10 live trials and seven viewport
+widths. This adds presentation and playback checks to the same simulation.
+
+The [Stand-In film](examples/blind_swap/film/) exercises R2 with a
+separate SPI test card. The controller matched 3,606 transactions at
+6 MHz in RTL simulation. The exhaustive comparison checked 208,222
+transitions and resets for this card. The one-bit fault changed the
+first message byte on transaction five. The [release check](examples/blind_swap/film/check_release.py)
+binds the replay to a fresh run. The native C target and Verilator
+returned identical controller digests for both public SPI cards.
+No physical test was added.
+
 | # | Status | Evidence |
 |---|---|---|
 | R1 | MET | IHP template history and 8×4 allocation in `info.yaml` |
@@ -104,15 +172,15 @@ bytes. The [replays](docs/replays/) archive both public examples.
 | R3 | MET in simulation | 130 RTL pin tests, six protocol oracles and four paired I2C read tests. The incompatible historical v1 plain-read expectation is documented in `test/README.md` |
 | R4 | MET structurally | `test/synth/check_resets.py` traces 2,114 asynchronous resets, plus reset and reload tests. Exhaustive convergence is unproven |
 | R5 | MET in simulation | `test_reset_reload_run_again` exercises reset and reload. Physical deselection remains untested |
-| R6 | NOT MET by local checks | 9.542 ns pre-wire decision estimate. Check setup and hold in each corner of the GDS report |
-| R7 | NOT MET by local checks | Check both the GDS and precheck jobs. The prior build had 150 maximum-fanout warnings per corner |
-| R8 | MET in the candidate tree | The published tree must include the new SPI and exchange demonstrations, replays, testbenches and CI scripts |
+| R6 | MET for `60922cf` | The [layout report](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150954088699) passed all corners. Worst setup +3.7451 ns, hold +0.1061 ns. [Fanout review](WRITEUP.md#routed-checks-on-the-revised-core) found 139 clock and eight SRAM mask drivers per corner |
+| R7 | MET for `60922cf` | [GDS](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815) and [precheck](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150967681057) passed. Repeat on the final candidate |
+| R8 | MET locally | The candidate includes the film sources, pin replay, exchange, SpanRail, testbenches and CI checks. Verify public access to the final commit and separately hosted movie |
 | R9 | MET | [Architecture](docs/architecture.md), [ISA](docs/isa.md), [host protocol](docs/info.md) and [programming guide](docs/programming.md) cover live trace masks and the full input map. [SPI timing](learn/#reset-and-timing) covers transaction boundaries |
 | R10 | MET for the tested programs | 73/73 compiler tests, 14/14 table benches and the worked 8E1 example passed. All 768 classifier comparisons passed across the three widths |
 | R11 | NOT MET | [Competition draft](WRITEUP.md) and [AI contribution log](notes/ai-usage.md) updated. Human review remains open |
-| R12 | MET before layout only | All 130 pin tests passed on the mapped IHP netlist. Repeat on the new routed netlist |
+| R12 | MET for `60922cf` | All 130 pin tests passed on the mapped IHP netlist and [130/130 passed on the routed netlist](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150967681017). Check the final candidate’s own routed result |
 | R13 | NOT MET | No submission made in this review |
-| R14 | NOT MET pending assessment | The SPI challenge freezes an isolated learner's image before reveal, then verifies the controller transcript, a one-bit fault and an empty socket. The judge-run hardware swap and the separate unseen protocol exercise remain open |
+| R14 | Evidence in simulation | The SPI challenge freezes an isolated learner's image before reveal and tests a one-bit fault and an empty socket. An independent design session chose [SpanRail](examples/spanrail/). A hand-written table plus synchronous host passed 73/73 sealed traces on its first run with the original RTL and compiler. A judge-run physical swap remains open |
 | R15 | MET | Apache-2.0 in `LICENSE` |
 
 ### Historical checklist through 2026-11-22

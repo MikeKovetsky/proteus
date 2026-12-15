@@ -9,6 +9,9 @@ all the same sampling edges?**
 [Download the public replay](../../docs/replays/blind-swap.html) and open
 the file locally to inspect the captures without a simulator.
 
+The [one-minute film, The Stand-In](film/), uses a separate card.
+The first read spells `JANE ST.` and the one-bit fault spells `KANE ST.`
+
 ## Reproduce the public swap
 
 Run from the repository root with the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).

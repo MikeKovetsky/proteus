@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Stand-In · Proteus</title>
+<meta name="description" content="One working chip, no manual. Watch a simulated replacement answer the same controller. Then change one bit and catch the swap.">
+<meta name="theme-color" content="#080c11">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="swap.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="./swap.html"><img alt="" src="mark.svg" width="27" height="30">Proteus</a>
+  <nav aria-label="More from Proteus">
+    <a href="./learn.html">Learn &amp; Replace</a>
+    <a href="https://github.com/MikeKovetsky/proteus">GitHub</a>
+  </nav>
+</header>
+<main>
+  <section class="intro">
+    <p class="tag">The Stand-In <span>/</span> Digital simulation</p>
+    <h1>Would the machine notice a different chip?</h1>
+    <p>The original chip has no manual. Our software uses Proteus to send commands and learn from the replies. Then we remove the original, turn off the learner and let Proteus answer on its own.</p>
+  </section>
+  <div class="experiment">
+    <section aria-label="One-minute film">
+      <div class="player">
+        <video aria-label="The Stand-In, narrated in English with visible captions" controls playsinline preload="none" poster="stand-in.jpg" src="stand-in.mp4" aria-describedby="caption"></video>
+        <button id="play" hidden aria-label="Play The Stand-In"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1L15 8 3 15Z"/></svg>Play film<span>1:00</span></button>
+      </div>
+      <p id="missing" hidden>To watch offline, place <code>stand-in.mp4</code> beside this page. <a href="https://proteus-trading-floor.mkovetsky.chatgpt.site/stand-in.mp4">Get the film</a></p>
+      <div class="meta" id="caption"><span>English narration and subtitles</span><a href="stand-in.en.srt" download>Save subtitles</a></div>
+      <details><summary>Read the transcript</summary><div id="transcript"></div></details>
+    </section>
+    <section id="try" aria-labelledby="title">
+      <p class="tag">Pin replay <span>/</span> SPI at 6 MHz</p>
+      <h2 id="title">Try changing one bit.</h2>
+      <p>Three commands unlock a message you can read once. The controller reads it from the original, then repeats the test with Proteus.</p>
+      <div class="compare">
+        <div><span>Original</span><samp id="original"></samp></div>
+        <div><span>Proteus</span><samp id="copy"></samp></div>
+      </div>
+      <div class="result" role="status"><strong id="verdict"></strong><p id="reason"></p></div>
+      <button type="button" id="change" disabled>Flip one bit in Proteus</button>
+      <a id="pins" class="pins" href="swap-pins.html">Inspect the recorded signals</a>
+      <noscript>Enable JavaScript to compare the two captures.</noscript>
+    </section>
+  </div>
+  <section class="note">
+    <h2>Why the clock matters</h2>
+    <p>The controller samples the wire six million times a second. Getting a bit right after the controller has read it is already too late. On each clock, one memory row tells Proteus how to drive its pins and which row to read next.</p>
+    <p>The software knew the bus and the kind of device to expect. It had to find the commands and message. The button switches between recorded runs of the hardware design, including a run with a damaged memory row.</p>
+    <a href="https://github.com/MikeKovetsky/proteus/tree/main/examples/blind_swap">Reproduce the experiment</a>
+  </section>
+</main>
+<script src="swap-data.js"></script>
+<script src="swap.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Proteus · The Stand-In · Frame renderer</title>
+<style>body{margin:0;background:#03070f} canvas{display:block;width:100%;aspect-ratio:16/9}</style></head>
+<body>
+<canvas width="1920" height="1080" id="screen" aria-label="Proteus SPI replacement test"></canvas>
+<script id="bundle" type="application/json">@@inputs@@</script>
+<script id="credits" type="text/plain">@@licenses@@</script>
+<script>
+const data=JSON.parse(document.getElementById('bundle').textContent);
+const bytes=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+const read=x=>new TextDecoder().decode(bytes(x));
+const source=x=>URL.createObjectURL(new Blob([x],{type:'text/javascript'}));
+async function boot(){
+  const [core,lib]=data.modules.map(read);
+  const three=source(lib.replaceAll('./three.core.min.js',source(core)));
+  const [parts,bench,film]=data.source.map(read).map(x=>x.replace('../../trading-floor/dist/lib/three.module.min.js',three));
+  const model=source(bench.replace('../../starbattle/film/packages.mjs',source(parts)));
+  const {createFilm}=await import(source(film.replace('./bench.mjs',model)));
+  await Promise.all(data.fonts.map(async(x,i)=>{
+    const f=await new FontFace(i?'geist-mono':'geist',bytes(x).buffer,{weight:'100 900'}).load();
+    document.fonts.add(f);
+  }));
+  const mark=new Image();
+  mark.src='data:image/svg+xml;base64,'+data.mark;
+  await mark.decode();
+  const frames=new Uint8Array(await new Response(new Blob([bytes(data.capture)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const filmObj=createFilm(document.getElementById('screen'),{...data,frames,mark});
+  filmObj.draw(10.8,false);
+  window.screening=filmObj;
+}
+boot().catch(e=>{console.error(e);window.failed=e.message;});
+</script></body></html>

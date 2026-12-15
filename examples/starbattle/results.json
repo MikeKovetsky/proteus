@@ -1,0 +1,36 @@
+{
+  "boards": 1113,
+  "classes": {
+    "empty": 1,
+    "full": 1,
+    "retry": 1087,
+    "touch": 23,
+    "win": 1
+  },
+  "board_sha256": "1b691df4c1fa50b06937bd16599d8fe98056c082dd27ff010061e2e443345c51",
+  "core_clocks_per_puzzle_cycle": 600,
+  "cycles_per_image": 173628,
+  "official_cycles_per_image": 312,
+  "images": [
+    {
+      "floating": 0,
+      "rows": 427,
+      "bytes": 3483,
+      "sha256": "f2b9a92bfbd50cc4933ee421422eb26359317a123630e58a6c161f4f84b9fe2f",
+      "min_shift_margin_ticks": 165
+    },
+    {
+      "floating": 1,
+      "rows": 431,
+      "bytes": 3515,
+      "sha256": "b44a0b4ee3b89a1075235eea17cfbc25db6b6bda68839f7e3b41baa1f3bb8677",
+      "min_shift_margin_ticks": 165
+    }
+  ],
+  "unknown_bits_in_floating_reference": 115,
+  "controls": [
+    "wrong row count rejected winner",
+    "mirrored map reversed which board won",
+    "200 kHz missed first reply"
+  ]
+}

@@ -13,6 +13,7 @@
     ["Independent UART, SPI and I2C oracles", "6/6", "cd test/oracle && make -B"],
     ["Learner and replacement", "100/100, including 56 SPI timing cases and the 27 MHz clock check", "LEARN_JOBS=2 make -C test/learn"],
     ["Public blind SPI rehearsal", "3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected", "LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive"],
+    ["[SpanRail](examples/spanrail/) with synchronous host, 2026-12-13", "36/36 public tests covering 99 pin traces over 26,063,779 ticks. [73/73 sealed traces on the first run](examples/spanrail/results/result.json) using the RTL and compiler at `60922cf`", "LEARN_JOBS=2 make -C examples/spanrail test", "python3 -m examples.spanrail.verify"],
     ["Lockstep and mutation", "324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression", "make -C test mutants"],
     ["Trace buffer", "8/8 including live mask changes", "make -C test trace"],
     ["Compiler", "73/73 including final input-map checks", "python3 -m bakeoff.cand_table.test_compiler"],

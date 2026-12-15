@@ -1,0 +1,32 @@
+{
+  "archive_sha256": "930d3bbbf20a9ad5f16965cacc1f3c91265e032f3ec8f9262608121075f78e1c",
+  "baseline": {
+    "brief_sha256": "f4d14c1652a96679e8d8932cead5207de3f2467ea28ee743a4f3a66b302cdb52",
+    "candidate": "60922cfac2b93b3a226790dec4960d51acd71be7",
+    "design_draws": 1,
+    "design_model": "gpt-6.3-astra",
+    "rtl_sha256": "f384a8842133cbbd0803f84c7b961df56a2527c8cc4b99f0cbfc99793607bfd3",
+    "rules": [
+      "Freeze public specification and private oracle before implementing.",
+      "Preserve candidate RTL, instruction set and compiler.",
+      "Give the implementer the public specification and public examples only.",
+      "Freeze and hash the candidate program, loader and trace adapter before private evaluation.",
+      "Report first result even on failure. Distinguish any retries."
+    ],
+    "source_tree": "4555195a6f94bab02312b3b3459405f83e538ab9",
+    "utc": "2026-12-13T18:14:21.772304+00:00"
+  },
+  "baseline_sha256": "9bf95eb5a3c61cf3070ed5edd2ea526545767df13f943c05cc1a31e01b566cd2",
+  "designer_manifest_sha256": "9ff56ebad0964c10921310c7a412955e91e2e6819aa36bb05b46be44586beb68",
+  "evaluation": "Reference checks only. No candidate scored.",
+  "frozen_utc": "2026-12-13T18:52:48.450605+00:00",
+  "public_manifest_sha256": "6ce63b55d111764dd2dccbe2870c0adcce8bcfe78f4c841d8d8b0c801f009ecd",
+  "selftest": {
+    "invalid_rejected": 278,
+    "invalid_total": 278,
+    "public_examples": 1,
+    "valid_accepted": 74,
+    "valid_total": 74
+  },
+  "spec_sha256": "1721410da93ae8553ab2dca4bec8cdd00a9f86986e91f25b89db4d0762636f32"
+}

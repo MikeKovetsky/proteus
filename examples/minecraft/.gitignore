@@ -1,0 +1,9 @@
+/build/
+/mod/.gradle/
+/mod/build/
+/mod/run/
+/mod/src/main/resources/proteus/
+/playtest/.gradle/
+/playtest/build/
+/playtest/run/
+/local/

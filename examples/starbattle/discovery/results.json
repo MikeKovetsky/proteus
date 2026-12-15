@@ -1,0 +1,102 @@
+{
+  "board_sha256": "1b691df4c1fa50b06937bd16599d8fe98056c082dd27ff010061e2e443345c51",
+  "boards": 1113,
+  "core_clocks_per_puzzle_cycle": 600,
+  "cycles_per_image": 173628,
+  "images": [
+    {
+      "block_size": 11,
+      "block_target": 2,
+      "bytes": 3483,
+      "constant_classes": 6,
+      "counts": 34,
+      "distinct_replies": 5,
+      "excluded_pairs": 420,
+      "floating": 0,
+      "group_count": 11,
+      "group_target": 2,
+      "image_sha256": "1a47c79395c08fdfb9ca4f0993f0969d252f03cf61130d1e18de9f28ea2a9fa0",
+      "input_bits": 121,
+      "isolated_constant_inputs": 2,
+      "lags": {
+        "1": "skip_first",
+        "10": "skip_last",
+        "11": "any",
+        "12": "skip_first"
+      },
+      "lane_target": 2,
+      "min_shift_margin_ticks": 165,
+      "model_sha256": "618d55316c15980de8e2ad9a9ecd3c653bd0cb41597cbd3480adf6a2ea058ca5",
+      "partition_matches_after_freeze": true,
+      "responses": {
+        "both": "TRY AGAIN",
+        "count": "TRY AGAIN",
+        "ones": "BIG BANG",
+        "pair": "TWO\"NOT TOUCH",
+        "pass": "(* TWO STARS *)",
+        "zeros": "EMPTY SKY"
+      },
+      "rows": 427,
+      "settings_sha256": "2ab8dc7f56d7c942a2f95b5a8a8e2e4af75e6b207591f70857211072accf3548",
+      "solution_sha256": "b37ad51624359c47c93c51b206396c0dec9fe9014cb8066441400400e06b0ce7",
+      "unique_success": true
+    },
+    {
+      "block_size": 11,
+      "block_target": 2,
+      "bytes": 3515,
+      "constant_classes": 6,
+      "counts": 34,
+      "distinct_replies": 5,
+      "excluded_pairs": 420,
+      "floating": 1,
+      "group_count": 11,
+      "group_target": 2,
+      "image_sha256": "335f297d828f33b231620a5e9d7e99e202a04f69825e96409c250db15621d96e",
+      "input_bits": 121,
+      "isolated_constant_inputs": 2,
+      "lags": {
+        "1": "skip_first",
+        "10": "skip_last",
+        "11": "any",
+        "12": "skip_first"
+      },
+      "lane_target": 2,
+      "min_shift_margin_ticks": 165,
+      "model_sha256": "747de4fd0dc179da9264df39ce44c53c52378b8c8a8bcccae8ffddc9144c075e",
+      "partition_matches_after_freeze": true,
+      "responses": {
+        "both": "TRY AGAIN",
+        "count": "TRY AGAIN",
+        "ones": "BIG BANG",
+        "pair": "TWO NOT TOUCJ\u0002\u0010",
+        "pass": "(* TWO STARS *)",
+        "zeros": "EMPTY SKY"
+      },
+      "rows": 431,
+      "settings_sha256": "5567a9fd548187a290e825957f8a1c362bf314c33b9d2dbb9cbc4608141f75ba",
+      "solution_sha256": "b37ad51624359c47c93c51b206396c0dec9fe9014cb8066441400400e06b0ce7",
+      "unique_success": true
+    }
+  ],
+  "official_cycles_per_image": 312,
+  "pin_only": {
+    "queries": 2212,
+    "replies": [
+      {
+        "count": 2210,
+        "message": "TRY AGAIN"
+      },
+      {
+        "count": 1,
+        "message": "EMPTY SKY"
+      },
+      {
+        "count": 1,
+        "message": "BIG BANG"
+      }
+    ],
+    "successes": 0
+  },
+  "unknown_bits_in_floating_reference": 115
+}

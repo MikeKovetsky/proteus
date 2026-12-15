@@ -1,0 +1,40 @@
+{
+  "variants": {
+    "role=0,lit=false": {
+      "model": "proteus:block/control_0_off"
+    },
+    "role=0,lit=true": {
+      "model": "proteus:block/control_0_on"
+    },
+    "role=1,lit=false": {
+      "model": "proteus:block/control_1_off"
+    },
+    "role=1,lit=true": {
+      "model": "proteus:block/control_1_on"
+    },
+    "role=2,lit=false": {
+      "model": "proteus:block/control_2_off"
+    },
+    "role=2,lit=true": {
+      "model": "proteus:block/control_2_on"
+    },
+    "role=3,lit=false": {
+      "model": "proteus:block/control_3_off"
+    },
+    "role=3,lit=true": {
+      "model": "proteus:block/control_3_on"
+    },
+    "role=4,lit=false": {
+      "model": "proteus:block/control_4_off"
+    },
+    "role=4,lit=true": {
+      "model": "proteus:block/control_4_on"
+    },
+    "role=5,lit=false": {
+      "model": "proteus:block/control_5_off"
+    },
+    "role=5,lit=true": {
+      "model": "proteus:block/control_5_on"
+    }
+  }
+}

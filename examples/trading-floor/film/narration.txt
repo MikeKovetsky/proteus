@@ -1,0 +1,27 @@
+You try to cancel an order for a hundred shares. At that exact instant, a seller shows up. Did you just buy a hundred shares?
+
+Let's slow it down. These two chips are both Proteus. Same hardware design, two different programs, running in a browser simulation.
+
+The orange chip sends two signals to the blue exchange. Seller found. Cancel order. Both arrive on the same tick of the chip's clock.
+
+Here, the seller wins a tie. You buy all hundred shares. Change just one row in the exchange's memory, and run it again. Same timing. This time, you buy nothing.
+
+But what if nobody tells you the rules? Could you still build a working copy?
+
+In this next experiment, a mystery exchange handles two orders for a hundred shares each. Watch the first one. It buys forty, then forty more, then twenty.
+
+Your browser tries canceling early, late, and right on time. The blue Proteus chip reads the replies, one bit at a time, and passes them back to your browser.
+
+From those replies, the browser works out how the exchange responds in sixteen different situations. Six possible inputs for each one. That's ninety-six rules.
+
+The browser turns those rules into a program and writes it into that same blue chip. Now we can disconnect the original exchange.
+
+A second Proteus takes the orange socket and sends the test signals. The blue chip answers on its own.
+
+We compare those answers with recordings of the original. One test per rule. All ninety-six match, tick for tick.
+
+Would we catch a mistake? Look at the first order. Both say forty shares. Now flip a single bit in the blue chip's memory.
+
+The copy says fifty. Right here, at tick fifty-nine, the signals split. Put the bit back, and they match again.
+
+That's the idea behind Proteus. Learn how a device responds, then program a chip to take its place. Try it yourself with a new set of rules.

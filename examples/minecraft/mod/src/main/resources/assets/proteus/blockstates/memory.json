@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "state=0": {
+      "model": "proteus:block/memory_0"
+    },
+    "state=1": {
+      "model": "proteus:block/memory_1"
+    },
+    "state=2": {
+      "model": "proteus:block/memory_2"
+    },
+    "state=3": {
+      "model": "proteus:block/memory_3"
+    }
+  }
+}

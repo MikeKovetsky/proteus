@@ -1,0 +1,21 @@
+Imagine you need a replacement for this chip. The manufacturer's gone. No manual, no source code. Just one working sample.
+
+We designed Proteus for exactly this problem.
+
+In our simulation, the original chip hides a message. Send three commands in the right order and you can read it. Once.
+
+Our software uses Proteus to try different commands. It learns from the replies, then programs that same chip to take over.
+
+Now we remove the original and switch off the learning software.
+
+The controller checks this wire six million times a second. Proteus has to put each bit there on time.
+
+Jane Street. Ask again, and it's gone.
+
+Three thousand six hundred and six transactions. Every bit matched.
+
+So we changed one bit in memory.
+
+Kane Street.
+
+That, it noticed.

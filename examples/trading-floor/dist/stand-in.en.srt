@@ -1,0 +1,99 @@
+1
+00:00:00,480 --> 00:00:03,000
+Imagine you need a replacement
+for this chip.
+
+2
+00:00:03,060 --> 00:00:04,660
+The manufacturer’s gone.
+
+3
+00:00:04,740 --> 00:00:06,950
+No manual, no source code.
+
+4
+00:00:07,010 --> 00:00:09,360
+Just one working sample.
+
+5
+00:00:09,830 --> 00:00:13,100
+We designed Proteus
+for exactly this problem.
+
+6
+00:00:13,460 --> 00:00:17,090
+In our simulation, the original chip
+hides a message.
+
+7
+00:00:17,150 --> 00:00:19,190
+Send three commands in the right order
+
+8
+00:00:19,230 --> 00:00:20,540
+and you can read it.
+
+9
+00:00:20,660 --> 00:00:21,780
+Once.
+
+10
+00:00:22,020 --> 00:00:25,780
+Our software uses Proteus
+to try different commands.
+
+11
+00:00:25,850 --> 00:00:27,480
+It learns from the replies,
+
+12
+00:00:27,540 --> 00:00:30,490
+then programs that same chip
+to take over.
+
+13
+00:00:31,080 --> 00:00:32,860
+Now we remove the original
+
+14
+00:00:32,900 --> 00:00:35,210
+and switch off the learning software.
+
+15
+00:00:35,720 --> 00:00:39,780
+The controller checks this wire
+six million times a second.
+
+16
+00:00:39,880 --> 00:00:43,020
+Proteus has to put each bit there
+on time.
+
+17
+00:00:43,490 --> 00:00:44,540
+Jane Street.
+
+18
+00:00:44,660 --> 00:00:46,690
+Ask again, and it’s gone.
+
+19
+00:00:47,040 --> 00:00:50,150
+Three thousand six hundred
+and six transactions.
+
+20
+00:00:50,240 --> 00:00:51,940
+Every bit matched.
+
+21
+00:00:52,230 --> 00:00:54,940
+So we changed one bit in memory.
+
+22
+00:00:55,570 --> 00:00:56,600
+Kane Street.
+
+23
+00:00:57,070 --> 00:00:58,830
+That, it noticed.

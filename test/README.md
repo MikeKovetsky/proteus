@@ -166,6 +166,19 @@ sweeps 1,024 transmit offsets, rearming during receipt and commit times
 on both sides of a refill. Both optional Qubx checks use simulated accounts and can share one
 Python environment separate from the CAD tools.
 
+## Independently chosen protocol
+
+```sh
+LEARN_JOBS=2 make -C examples/spanrail test
+python3 -m examples.spanrail.verify
+```
+
+The [SpanRail suite](../examples/spanrail/) runs the actual top and its
+host link in Verilator, checks 99 public pin traces and sweeps controller
+timing. It also inverts the program's parity branch and disconnects the
+host in separate failure controls. The second command checks the frozen
+records, source files and rebuilt program. The private exam stays offline.
+
 ## Gate-level simulation
 
 The [synthesis flow](synth/Makefile) fetches two pinned Liberty files on
@@ -183,8 +196,9 @@ make -C test parallel GATES=yes
 Check which netlist you use. The copy above selects a **pre-layout** netlist.
 The [GDS workflow](../.github/workflows/gds.yaml) instead supplies a routed
 netlist at the same path. Both use [IHP’s SRAM model](ihp_sram/). The
-[previous routed build](https://github.com/MikeKovetsky/proteus/actions/runs/45129121090)
-predates the selected SPI reset guard and trace-truncation bit.
+[routed run for `60922cf`](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150967681017)
+passed 130/130 tests including the revised RTL. For a new revision, verify
+the GDS, precheck and routed jobs at that exact SHA.
 
 <details>
 <summary>Historical gate-level runs and model differences</summary>

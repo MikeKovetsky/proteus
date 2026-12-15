@@ -137,6 +137,17 @@ jobs:
       - name: Learn a private exchange and verify its replacement
         if: ${{ !cancelled() }}
         run: LEARN_JOBS=2 make -C examples/mystery_exchange test
+      - name: SpanRail public pin traces and host timing
+        if: ${{ !cancelled() }}
+        run: |
+          LEARN_JOBS=2 make -C examples/spanrail test
+          python3 -m examples.spanrail.verify
+      - name: Compare the film and pin replay with the simulated SPI swap
+        if: ${{ !cancelled() }}
+        run: |
+          run=$(mktemp -d)/film
+          LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/film/card.json --exhaustive --out "$run"
+          python3 examples/blind_swap/film/check_release.py --run "$run"
       - name: Ethernet phase and polarity
         run: make -C test eth-phase PHASE_SIM=icarus
       - name: Learner and two-chip replacement

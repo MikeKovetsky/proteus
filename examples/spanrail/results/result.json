@@ -1,0 +1,41 @@
+{
+  "accepted": true,
+  "attempt": 1,
+  "candidate_exit_code": 0,
+  "candidate_invocations": 1,
+  "candidate_manifest_sha256": "e4c05a489cda7aa50ba2cb26b604025949e0989934b7cf3d7282505242040994",
+  "challenge": "SpanRail 1",
+  "challenge_receipt_sha256": "b4f06a8b34a9a68d8bce19fab17ce4d1b71d11b29b619ad0315a04f240a890ca",
+  "completed_utc": "2026-12-13T19:38:48.985309+00:00",
+  "designer_manifest_sha256": "9ff56ebad0964c10921310c7a412955e91e2e6819aa36bb05b46be44586beb68",
+  "first_attempt_outcome": "pass",
+  "grader_exit_code": 0,
+  "integrity": {
+    "after": {
+      "artifacts_matched": 2,
+      "candidate_manifest": true,
+      "challenge_receipt": true,
+      "sources_matched": 24
+    },
+    "before": {
+      "artifacts_matched": 2,
+      "candidate_manifest": true,
+      "challenge_receipt": true,
+      "sources_matched": 24
+    },
+    "designer_files_verified_before_and_after": true,
+    "designer_manifest_matched_before_and_after": true,
+    "no_previous_attempt": true,
+    "referee_selftest_passed": true
+  },
+  "limitations": [
+    "Host-assisted Verilator simulation with behavioral SRAM. No physical hardware or routed timing check.",
+    "One sealed batch. A separate AI operator performed this assessment without human audit or an independent rebuild.",
+    "Candidate ran in a separate working directory under the same local account."
+  ],
+  "passed": 73,
+  "runtime_scope": "One complete invocation of the frozen candidate, measured in wall seconds.",
+  "runtime_seconds": 2.001066,
+  "started_utc": "2026-12-13T19:38:31.904616+00:00",
+  "total": 73
+}

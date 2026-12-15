@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0. Generated with examples.starbattle.demo.pack -->
+<html lang="en" class="{{mode}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proteus · Star Battle</title>
+<meta name="description" content="Discover a hidden puzzle in Jane Street’s circuit. Program Proteus, try your own board and catch a one-bit error. All in your browser.">
+<style>{{css}}</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+<defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.8a1 1 0 0 1 1.5-.9l12 7.2a1 1 0 0 1 0 1.8l-12 7.2a1 1 0 0 1-1.5-.9z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 1.6 7.3M4 4v6h6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 4.7v14c3-.7 7-.7 10 1.3 3-2 7-2 10-1.3v-14C19 4 15 4 12 6zm0 0v14"/></symbol>
+  <symbol id="i-end" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 13h4V6h6v12h6v-7h4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></symbol>
+  <symbol id="i-random" viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-star" viewBox="0 0 32 32"><path d="M14.87 2.37q1.13-2.44 2.26 0l3.61 7.88 8.61 1q2.55.3.66 2.1l-6.36 6.02 1.73 8.52q.52 2.62-1.81 1.3L16 24.88l-7.57 4.31q-2.33 1.32-1.81-1.3l1.73-8.52-6.36-6.02q-1.89-1.8.66-2.1l8.61-1Z"/></symbol>
+</defs>
+</svg>
+<div id="app" data-scene="start">
+  <header>
+    <div class="brand"><svg viewBox="0 0 36 40" width="28" height="32" aria-hidden="true"><path fill="#f5ac00" d="M18 1 34 10 18 19 2 10z"/><path fill="#df7711" d="m2 14 13.8 7.8v16L2 30z"/><path fill="#ffca34" d="m19.6 21.8 14.4-8v8l-14.4 8z"/></svg>Proteus</div>
+    <div class="lab">Star Battle</div>
+    <div class="tools">
+      <button id="reset" title="Start over" aria-label="Start over" hidden><svg><use href="#i-again"/></svg></button>
+      <button id="about"><svg><use href="#i-book"/></svg>How it works</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="story" aria-live="polite" aria-atomic="true">
+      <div class="kicker"><span></span><b id="step">Jane Street’s ASIC puzzle</b></div>
+      <h1 id="title">Can one chip<br><em>copy</em> another?</h1>
+      <p id="lede">Jane Street hid a puzzle in a chip. Our software reads its wiring, figures out the rules and programs Proteus to judge the same puzzle.</p>
+    </section>
+    <figure id="instrument" aria-label="Star Battle input board">
+      <svg id="socket" viewBox="0 0 600 600" aria-hidden="true">
+        <defs>
+          <linearGradient id="body" x2=".5" y2="1"><stop stop-color="#434851"/><stop offset=".44" stop-color="#24272f"/><stop offset="1" stop-color="#1b1e25"/></linearGradient>
+          <linearGradient id="edge" x2=".26" y2="1"><stop stop-color="#888a8d"/><stop offset=".13" stop-color="#525760"/><stop offset=".75" stop-color="#252832"/><stop offset="1" stop-color="#0d0f15"/></linearGradient>
+          <linearGradient id="lead" x2="0" y2="1"><stop stop-color="#838283"/><stop offset=".14" stop-color="#f7f4ef"/><stop offset=".29" stop-color="#b7b6b4"/><stop offset=".55" stop-color="#6b6b6e"/><stop offset=".67" stop-color="#393b42"/><stop offset=".88" stop-color="#a3a3a4"/><stop offset="1" stop-color="#474850"/></linearGradient>
+          <linearGradient id="pad" x2="1" y2="0"><stop stop-color="#6e6d6d"/><stop offset=".4" stop-color="#e5e4dc"/><stop offset=".8" stop-color="#a5a4a0"/><stop offset="1" stop-color="#626365"/></linearGradient>
+          <linearGradient id="glass" x2=".1" y2="1"><stop stop-color="#161b23"/><stop offset="1" stop-color="#10141b"/></linearGradient>
+          <radialGradient id="dot" cx=".5" cy="1" r="1"><stop stop-color="#6b6c70"/><stop offset=".8" stop-color="#16181d"/></radialGradient>
+          <radialGradient id="fade"><stop offset=".52" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+          <mask id="dissolve" maskUnits="userSpaceOnUse" x="-150" y="-80" width="900" height="760"><rect x="-150" y="-80" width="900" height="760" fill="url(#fade)"/></mask>
+          <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.2" fill="currentColor"/></pattern>
+          <pattern id="grooves" width="3" height="4" patternUnits="userSpaceOnUse"><path d="M0 1h3" stroke="#fff" opacity=".05"/></pattern>
+          <g id="pin"><path d="M-6 53q0-3 3-3h6q3 0 3 3v24H-6z" fill="url(#pad)" stroke="#2c2f3588"/><rect x="-6" y="55" width="12" height="25" rx="1" fill="url(#lead)"/></g>
+        </defs>
+        <g id="pcb" mask="url(#dissolve)"></g>
+        <rect class="shadow" x="76" y="82" width="448" height="452" rx="23" fill="#191c20"/>
+        <g id="pins"></g>
+        <rect x="70" y="74" width="460" height="460" rx="21" fill="#111319"/>
+        <rect x="70" y="70" width="460" height="460" rx="21" fill="url(#edge)" stroke="#171920" stroke-width="2"/>
+        <rect x="74" y="75" width="452" height="450" rx="18" fill="url(#body)" stroke="#ffffff12" stroke-width="1.4"/>
+        <rect x="76" y="76" width="448" height="448" rx="17" fill="url(#grooves)"/>
+        <circle cx="91" cy="90" r="6" fill="url(#dot)" stroke="#ffffff33"/>
+        <rect x="98" y="98" width="404" height="405" rx="8" fill="url(#glass)" stroke="#ffffff28" stroke-width="2"/>
+        <rect x="99" y="99" width="402" height="402" rx="7" fill="none" stroke="#080a10" stroke-width="4"/>
+        <g class="silk">
+          <text id="board-id" x="111" y="91">U1 · PUZZLE</text>
+          <text x="492" y="91" text-anchor="end" id="star-count"></text>
+          <text x="108" y="518" id="board-phase">STAR BATTLE</text>
+          <g id="lights"></g>
+        </g>
+      </svg>
+      <div id="board" role="group" aria-label="Eleven rows and eleven columns"></div>
+      <svg id="overlay" viewBox="0 0 396 396" aria-hidden="true"></svg>
+    </figure>
+
+    <section class="instruments" aria-label="Results and controls">
+      <div id="loading" role="status" hidden><i></i><span id="load-text"></span></div>
+      <div id="probes" class="metrics" hidden><div><strong id="tries"></strong>Boards tried</div><div><strong id="misses"></strong>“TRY AGAIN”</div><div><strong id="wins"></strong>Winners</div></div>
+      <div id="learned" class="metrics" hidden><div><strong id="groups"></strong>Regions</div><div><strong id="stars"></strong>Stars in each</div><div><strong id="pairs"></strong>Banned pairs</div></div>
+      <div id="program" hidden><div class="memtitle"><span>Proteus memory</span><span id="row-count"></span></div><div id="memory" aria-hidden="true"></div><div id="memory-key">121 highlighted rows map squares to regions</div></div>
+      <div id="choices" hidden>
+        <div class="presets" role="group" aria-label="Choose a board">
+          <button data-board="winner">Winner</button><button data-board="miss">Touching</button><button data-board="empty">Empty</button><button data-board="full">Full</button><button data-board="random" title="Random 22-star board" aria-label="Random 22-star board"><svg><use href="#i-random"/></svg></button>
+        </div>
+      </div>
+      <div id="test" hidden>
+        <div class="readouts" aria-live="polite" aria-atomic="true">
+          <div><div class="device"><svg><use href="#i-chip"/></svg>Original</div><output id="original"></output></div>
+          <div><div class="device"><svg><use href="#i-chip"/></svg>Proteus</div><output id="proteus"></output></div>
+        </div>
+        <div class="status-line">
+          <span id="verdict" role="status"></span><button id="signals"><svg><use href="#i-wave"/></svg>Signals</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="main"><svg><use href="#i-play"/></svg>Play demo</button>
+        <button id="alt">Try a board<svg><use href="#i-next"/></svg></button>
+      </div>
+      <div id="caption"><span class="dot"></span>Browser simulation <span>·</span> About 40 seconds</div>
+      <noscript>Enable JavaScript to run the two simulated chips.</noscript>
+    </section>
+  </main>
+  <nav id="chapters" aria-label="Demo chapters"></nav>
+  <dialog id="details" aria-labelledby="dialog-title">
+    <div class="dialog-top"><h2 id="dialog-title">How it works</h2><button id="close" aria-label="Close"><svg><use href="#i-end"/></svg></button></div>
+    <div id="notes">
+      <p>Each square is one bit. A star sends a 1. An empty square sends a 0. The original circuit reads all 121 bits and sends back a message.</p>
+      <h3>Who figures out the rules?</h3>
+      <p>Your browser tries boards, then examines the logic gates behind the win signal. The software knows the pin timing and looks for counting rules and forbidden pairs. It finds the regions, solves the puzzle and reads five replies from the circuit.</p>
+      <h3>What does Proteus do?</h3>
+      <p>Proteus is a programmable chip design. The browser fills a program template with the recovered counts, map and replies. Once loaded, four machines on Proteus count stars, check the regions, detect touching stars and send the answer. A simulated shift register connects the output pins.</p>
+      <h3>What can I check?</h3>
+      <p>Both simulations read every board you edit. Open <b>Signals</b> to see their actual outputs. The comparison covers all nine pins for 156 puzzle clocks. A match means the two circuits agree, even if both reject your board.</p>
+      <h3>Why the odd quotation mark?</h3>
+      <p>One wire in the reconstructed hint circuit has no driver. This demo holds it low. The other possible setting produces a different hint. A physical chip could behave differently.</p>
+      <h3>Scope and sources</h3>
+      <p>The simulations use a fixed input frame. We model a 60 MHz Proteus core and a 100 kHz puzzle clock, 1,000 times slower than the published example. No physical hardware is connected.</p>
+      <p>The original is a gate model prepared from <a href="https://github.com/sraghup7/jane-street-asic-puzzle-2026/tree/044d28569c84d0957060229a787ca0f71823eddc/build" target="_blank" rel="noopener noreferrer">sraghup7’s reconstruction</a> of <a href="https://blog.janestreet.com/asic-puzzle-results/" target="_blank" rel="noopener noreferrer">Jane Street’s puzzle</a>. The same recovered program passed a separate comparison on 1,113 boards. This is an independent project.</p>
+    </div>
+    <div id="trace" hidden>
+      <p id="trace-summary"></p>
+      <div id="pin-plot"></div>
+      <p class="micro">Each column is a clock. A filled square means the pin is high. The top row is the win signal. The eight rows below carry the character.</p>
+      <label for="clock">Inspect clock <strong id="selected"></strong></label>
+      <input id="clock" type="range" min="1" max="156" value="126">
+      <div id="pin-bits"></div>
+      <div id="change"></div>
+      <button id="save"><svg><use href="#i-save"/></svg>Save this run</button>
+    </div>
+  </dialog>
+</div>
+<script type="application/json" id="parts">{{payload}}</script>
+<script type="text/plain" id="worker">{{worker}}</script>
+<script>{{controller}}</script>
+</body>
+</html>

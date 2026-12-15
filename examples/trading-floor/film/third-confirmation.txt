@@ -1,0 +1,21 @@
+I've got three trade confirmations here, forty shares apiece. My account says I bought eighty. And it's right.
+
+To show you why, I need to run that trade again. So we made a copy of the exchange.
+
+This is Proteus, a chip we designed to stand in for other devices. Here we're simulating it alongside a small stock exchange.
+
+Our software can't see the exchange's rules. It tries canceling orders at different times. Proteus reads the replies off the wire.
+
+The software works out the rules from those replies and loads them into Proteus. Now I can unplug the original.
+
+A second Proteus controls the timing. I buy forty shares. Just as another seller turns up, I cancel the rest.
+
+I'll run the same order again, but cancel one clock tick later.
+
+Another forty shares go through. Now I'll ask for a copy of that last confirmation.
+
+There's our third message. Trade one. Trade two. Trade two again.
+
+Count every message and you get a hundred and twenty. Ignore repeated amounts and you get forty. Two separate trades, forty shares each. Eighty.
+
+We planted four accounting bugs in the trading software. With the original exchange unplugged, we reproduced all four.

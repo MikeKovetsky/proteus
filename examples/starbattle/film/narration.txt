@@ -1,0 +1,25 @@
+We invented a chip that can impersonate another chip. It even copied a typo.
+
+Jane Street hid a puzzle in a chip. You send it a pattern of stars. It tells you if you've won.
+
+We tried over two thousand boards. Not one win.
+
+So our software traced the wiring in a simulation of Jane Street's chip.
+
+Each row, column, and colored region needs two stars. They can't touch, even diagonally.
+
+Only one board wins.
+
+We loaded the rules into Proteus. Now it judges any board on its own, one square per clock tick.
+
+Move these two stars. Now they touch.
+
+Both chips send the same hint. See that quotation mark?
+
+Flip one bit, and Proteus prints a space.
+
+We fixed the typo. And failed the test.
+
+Put it back.
+
+Perfect match.

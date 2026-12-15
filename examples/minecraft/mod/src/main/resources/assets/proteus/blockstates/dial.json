@@ -1,0 +1,103 @@
+{
+  "variants": {
+    "value=0": {
+      "model": "proteus:block/dial_0"
+    },
+    "value=1": {
+      "model": "proteus:block/dial_1"
+    },
+    "value=2": {
+      "model": "proteus:block/dial_2"
+    },
+    "value=3": {
+      "model": "proteus:block/dial_3"
+    },
+    "value=4": {
+      "model": "proteus:block/dial_4"
+    },
+    "value=5": {
+      "model": "proteus:block/dial_5"
+    },
+    "value=6": {
+      "model": "proteus:block/dial_6"
+    },
+    "value=7": {
+      "model": "proteus:block/dial_7"
+    },
+    "value=8": {
+      "model": "proteus:block/dial_8"
+    },
+    "value=9": {
+      "model": "proteus:block/dial_9"
+    },
+    "value=10": {
+      "model": "proteus:block/dial_10"
+    },
+    "value=11": {
+      "model": "proteus:block/dial_11"
+    },
+    "value=12": {
+      "model": "proteus:block/dial_12"
+    },
+    "value=13": {
+      "model": "proteus:block/dial_13"
+    },
+    "value=14": {
+      "model": "proteus:block/dial_14"
+    },
+    "value=15": {
+      "model": "proteus:block/dial_15"
+    },
+    "value=16": {
+      "model": "proteus:block/dial_16"
+    },
+    "value=17": {
+      "model": "proteus:block/dial_17"
+    },
+    "value=18": {
+      "model": "proteus:block/dial_18"
+    },
+    "value=19": {
+      "model": "proteus:block/dial_19"
+    },
+    "value=20": {
+      "model": "proteus:block/dial_20"
+    },
+    "value=21": {
+      "model": "proteus:block/dial_21"
+    },
+    "value=22": {
+      "model": "proteus:block/dial_22"
+    },
+    "value=23": {
+      "model": "proteus:block/dial_23"
+    },
+    "value=24": {
+      "model": "proteus:block/dial_24"
+    },
+    "value=25": {
+      "model": "proteus:block/dial_25"
+    },
+    "value=26": {
+      "model": "proteus:block/dial_26"
+    },
+    "value=27": {
+      "model": "proteus:block/dial_27"
+    },
+    "value=28": {
+      "model": "proteus:block/dial_28"
+    },
+    "value=29": {
+      "model": "proteus:block/dial_29"
+    },
+    "value=30": {
+      "model": "proteus:block/dial_30"
+    },
+    "value=31": {
+      "model": "proteus:block/dial_31"
+    },
+    "value=32": {
+      "model": "proteus:block/dial_32"
+    }
+  }
+}

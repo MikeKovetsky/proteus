@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// A separate development client keeps the launcher and acceptance tests out of the mod.
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.17.12'
+}
+
+version = '1.0.0'
+group = 'demo'
+repositories { mavenCentral() }
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        proteus_playtest {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    runs {
+        client {
+            vmArg '-Xmx3G'
+            vmArg '-XX:ActiveProcessorCount=4'
+            if (project.hasProperty('smoke')) {
+                vmArg '-Dfabric.client.gametest'
+                vmArg '-Dfabric.client.gametest.modid=proteus_playtest'
+            } else {
+                vmArg '-Dproteus.play=true'
+                if (project.hasProperty('visit')) vmArg "-Dproteus.visit=${project.property('visit')}"
+            }
+            if (project.hasProperty('gameDir')) runDir project.property('gameDir')
+        }
+    }
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.3'
+    implementation 'net.fabricmc:fabric-loader:0.19.5'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.169.4+26.3'
+    runtimeOnly files('../build/proteus.jar')
+}

@@ -231,8 +231,26 @@ tests recovery after an idle pulse and a frame missing its FCS. These simulated
 waveforms establish a regression envelope. Electrical compliance remains untested.
 
 For cycle-level comparisons run `make -C test mutants`. The
-[recorded results](../WRITEUP.md#4-verification) distinguish current RTL
-and pre-layout tests from the earlier routed netlist.
+[recorded results](../WRITEUP.md#4-verification) distinguish RTL simulation,
+mapped tests and the routed runs for `60922cf` and `2cae77c`.
+
+### SpanRail blind protocol test
+
+On 13 December 2026, a separate AI referee ran [SpanRail](../examples/spanrail/)
+against a sealed test suite. The 403-row program and a synchronous host passed
+[73/73 hidden traces on the first run](../examples/spanrail/results/result.json)
+in 60 MHz RTL simulation. The RTL and compiler stayed fixed.
+
+One test turns on a single clock tick. An encoder step at the instant a new
+span is committed sees the old queue. A step one tick later can start the
+camera. Proteus timestamps the commit and drives the outputs. The host reads
+encoder and reset events through port 3 and maintains the queues. Physical
+host timing remains untested.
+
+Run `LEARN_JOBS=2 make -C examples/spanrail test` for the 99 public pin
+traces and controller tests. Run `python3 -m examples.spanrail.verify` to
+check the receipts, source hashes and rebuilt program. The private traces
+stay sealed.
 
 ## External hardware
 

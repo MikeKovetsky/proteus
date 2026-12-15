@@ -1,0 +1,10 @@
+{
+  "block.proteus.cell": "Proteus Gate / Register Cell",
+  "block.proteus.memory": "Proteus SRAM Row",
+  "block.proteus.pad": "Proteus Pad",
+  "block.proteus.lane": "Proteus Bus Lane",
+  "block.proteus.lamp": "Proteus Verdict Lamp",
+  "block.proteus.control": "Proteus Operator Control",
+  "block.proteus.dial": "Proteus Offset Dial",
+  "block.proteus.marker": "Proteus Installation Marker"
+}

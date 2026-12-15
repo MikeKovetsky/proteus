@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proteus · Star Battle in 3D</title>
+<style>
+:root{color-scheme:dark;--ice:#77e8f4;--dim:#adbdcf;--gold:#ffc77b;--line:#22313f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#040810;color:#f7fbff;font:16px/1.45 geist,system-ui,sans-serif}
+main{max-width:min(1440px,calc((100svh - 166px)*16/9));margin:auto}
+#stage{position:relative;overflow:hidden;background:#040810}
+#screen{aspect-ratio:16/9;width:100%;display:block;cursor:pointer;touch-action:manipulation}
+#screen:focus-visible{outline-offset:-4px}
+#message{position:absolute;inset:43% 4% auto;text-align:center;color:var(--dim)}
+#tools{padding:0 24px 15px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#cinema,.bar{border-top:1px solid var(--line);padding-top:15px}
+button,select{font:560 15px/1.2 geist,system-ui,sans-serif;cursor:pointer;border:1px solid #31404f;
+    background:#101923;color:inherit;border-radius:9px;min-height:42px;padding:10px 15px;white-space:nowrap}
+button:hover,select:hover{background:#1b2b3b}
+button:active{transform:translateY(1px)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true]{background:#0b2b33;color:var(--ice);border-color:#286474}
+#flip{color:var(--gold);border-color:#774925;background:#281d15}
+#flip[aria-pressed=true]{color:#ffabaa;border-color:#9a4b44;background:#391d25}
+#play{min-width:116px;background:var(--ice);border:0;color:#041017}
+#play:hover{background:#b5f9ff}
+#try{color:var(--ice);border-color:#317282}
+#progress{min-width:80px;flex:1;height:28px;accent-color:var(--ice);cursor:pointer}
+time,#cc,.mono{font:500 14px geist-mono,monospace;letter-spacing:-.02em}
+time{color:var(--dim)}
+#chapter{max-width:196px;min-width:0}
+#flip{margin-left:auto}
+#liveStatus{font-size:17px;margin:8px 0 3px;font-weight:530}
+#guide,details,#selection{color:var(--dim);font-size:14px}
+#guide{margin:0 0 11px} #selection{color:var(--gold)}
+details{margin:9px 24px 20px}
+summary{cursor:pointer;width:fit-content}
+details p{max-width:80ch;margin:12px 0}
+a{color:var(--ice);text-underline-offset:3px}
+#reader{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+#outputs{display:none}
+@media(max-height:660px),(max-width:850px){main{max-width:100%}}
+@media(max-width:1050px){
+  main{min-width:min(820px,100%)} #tools{padding:0 15px 10px}
+  .row{gap:8px}button,select{padding:9px 12px;font-size:14px}
+  details{margin:8px 15px 14px}
+  #chapter{max-width:154px}
+}
+@media(max-width:760px){
+  #progress{order:-2;flex:1 0 calc(100% - 122px);margin:0} time{order:-1}
+  #chapter{order:2;max-width:100%;flex:1}
+  #play{min-width:96px} #try{margin-left:auto} #flip{margin-left:0}
+  #guide{font-size:13px} #liveStatus{font-size:16px}
+  #cinema{padding-top:4px}
+}
+@media(max-width:610px){
+  #tools{padding:0 10px 8px} details{margin:8px 10px 14px}
+  #reader{position:static;clip-path:none;width:100%;height:auto;min-height:3.2em;
+    font-size:clamp(17px,4.6vw,21px);line-height:1.24;text-align:center;padding:4px 16px}
+  #stage.live{aspect-ratio:1/.94;clip-path:inset(0);contain:paint}
+  #stage.live #screen{width:360%;position:absolute;left:-49%;top:-46%}
+  #outputs{display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:13px;margin:5px 0 9px}
+  #outputs span{display:block;color:#fff;font-size:clamp(12px,4vw,19px);white-space:pre}
+  #outputs div:first-child{color:var(--gold)} #outputs div:last-child{color:var(--ice)}
+  .bar{padding-top:10px} #lab .row button{flex:auto}
+}
+@media(max-width:460px){
+  #chapter{flex:1 0 100%}button,select{padding:8px 12px;min-height:43px}
+}
+</style>
+</head>
+<body>
+<main>
+<div id="stage">
+<canvas id="screen" width="1920" height="1080" tabindex="0" aria-label="Play the Star Battle film"></canvas>
+<audio id="mix" preload="auto"></audio>
+<div id="message" role="status">Preparing the two circuits…</div>
+</div>
+<div id="reader" aria-live="off"></div>
+<div id="tools" hidden>
+<div id="cinema" class="row">
+<button id="play">▶ Play film</button>
+<input id="progress" type="range" min="0" max="60" step=".05" value="0" aria-label="Film position in seconds">
+<time id="clock">0:00 / 1:00</time>
+<select id="chapter" aria-label="Jump to chapter"></select>
+<button id="cc" aria-label="English subtitles" title="English subtitles" aria-pressed="true">CC</button>
+<button id="try">Try a board →</button>
+</div>
+<div id="lab" hidden>
+<div id="outputs">
+<div>Jane Street’s chip<span class="mono" id="original"></span></div>
+<div>Proteus<span class="mono" id="copy"></span></div>
+</div>
+<div class="row bar">
+<button id="back">← Film</button>
+<button id="hint">Touching</button>
+<button id="win">Winner</button>
+<button id="clear">Clear</button>
+<button id="flip" aria-pressed="false">Flip one bit</button>
+</div>
+<div id="liveStatus" role="status"></div>
+<p id="guide">Tap a square to add or remove a star. You can also use the arrow keys and Space. <span id="selection" aria-live="polite"></span></p>
+</div>
+</div>
+<details>
+<summary>What am I looking at?</summary>
+<p>Jane Street’s puzzle chip reads an 11 × 11 board. Each row, column and colored region needs two stars. Stars can’t touch, even at a corner. Only one board wins.</p>
+<p>We gave software the wiring of a <a href="https://github.com/sraghup7/jane-street-asic-puzzle-2026/tree/044d28569c84d0957060229a787ca0f71823eddc/build" target="_blank" rel="noopener">reconstruction by sraghup7</a>, the signal timing and a program template. It found the rules and filled in the program. Proteus runs that program on its own. The orange board illustrates the inputs. The blue lights show samples of the simulated chip’s logic and memory.</p>
+<p>In <b>Try a board</b>, your browser reruns both simulations. A match means all nine output pins agree for 156 clocks. Both chips can reject a board and still match. Choose <b>Touching</b> and flip a bit to change the quotation mark into a space. The quote comes from holding an undriven wire low. Other replies get a change to their first character.</p>
+<p>The film slows down recorded runs. The simulated puzzle clock is 100 kHz, a thousandth of the <a href="https://blog.janestreet.com/asic-puzzle-results/" target="_blank" rel="noopener">published example rate</a>. These are digital models. The voice is Sael from ElevenLabs v4.</p>
+</details>
+</main>
+<script id="bundle" type="application/json">@@data@@</script>
+<script type="text/plain" id="licenses">@@licenses@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('bundle').textContent);
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const source=s=>URL.createObjectURL(new Blob([s],{type:'text/javascript'}));
+async function start(){
+  const [core,moduleSrc]=data.modules.map(base=>new TextDecoder().decode(bytes(base)));
+  const three=source(moduleSrc.replaceAll('./three.core.min.js',source(core)));
+  const load=str=>str.replace('../../trading-floor/dist/lib/three.module.min.js',three);
+  const packages=source(load(data.packages));
+  const module=source(load(data.film).replace('./packages.mjs',packages));
+  const {createFilm}=await import(module);
+  const mark=new Image();
+  mark.src='data:image/svg+xml;base64,'+data.mark;
+  await mark.decode();
+  await Promise.all(data.fonts.map(async(encoded,i)=>{
+    const font=await new FontFace(i?'geist-mono':'geist',bytes(encoded).buffer,{weight:'100 900'}).load();
+    document.fonts.add(font);
+  }));
+  const stream=new Blob([bytes(data.activity)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const frames=new Uint8Array(await new Response(stream).arrayBuffer());
+  $('mix').src='data:audio/mp4;base64,'+data.mix;
+  const film=createFilm($('screen'),{...data,frames,mark});
+  film.draw(1.75,false);
+  window.screening=film;
+  $('message').hidden=true;
+  controls(film);
+}
+function controls(film){
+  const audio=$('mix'),screen=$('screen'),cc=$('cc'),seek=$('progress');
+  const small=matchMedia('(max-width:610px)');
+  const {cues,chapters}=data.timing;
+  const {winner,hint,collision,outputs}=data.shots;
+  const none=Array(121).fill(0);
+  const options={win:winner,hint,clear:none};
+  let active=false,begun=false,raf=0,prev=-1,generation=0,busy=false,worker;
+  const live={bits:Uint8Array.from(hint),touch:true,hover:-1,edit:false,progress:0,
+              outcome:null,frames:null,source:'hint'};
+  const pressed=(el,on)=>el.setAttribute('aria-pressed',String(on));
+  const seconds=t=>Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0');
+  for(const [i,[,name]] of chapters.entries())$('chapter').add(new Option(name,i));
+  function drawFilm(){
+    if(active)return;
+    const t=audio.currentTime,enabled=cc.getAttribute('aria-pressed')==='true';
+    const cue=enabled && cues.find(([a,b])=>a<=t&&b>t);
+    $('reader').textContent=cue?cue[2].replace('\n',' '):'';
+    if(!begun&&t===0)$('reader').textContent='Star Battle  ·  A one-minute film';
+    film.draw(!begun&&t===0?1.75:t,enabled&&!small.matches&&begun);
+    $('chapter').selectedIndex=chapters.findLastIndex(([a])=>t>=a);
+    $('clock').textContent=seconds(t)+' / 1:00';
+    seek.value=t;
+  }
+  function animate(){
+    if(active||audio.paused)return;
+    const frame=Math.floor(audio.currentTime*24);
+    if(frame!==prev){drawFilm();prev=frame;}
+    raf=requestAnimationFrame(animate);
+  }
+  function playback(){
+    const action=audio.ended?'Replay':audio.paused?'Play film':'Pause';
+    $('play').textContent=(audio.paused?'▶ ':'Ⅱ ')+action;
+    if(!active)screen.setAttribute('aria-label',action);
+    cancelAnimationFrame(raf);
+    drawFilm();
+    if(!active&&!audio.paused)raf=requestAnimationFrame(animate);
+  }
+  function toggle(){
+    begun=true;
+    if(!audio.paused){audio.pause();return;}
+    if(audio.ended||audio.currentTime>=60)audio.currentTime=0;
+    audio.play().catch(e=>{
+      if(e.name==='AbortError')return;
+      $('message').textContent='Audio unavailable. '+e.message;
+      $('message').hidden=false;
+    });
+  }
+  $('play').onclick=toggle;
+  for(const event of ['play','pause','ended'])audio.addEventListener(event,playback);
+  function jump(t){begun=true;audio.currentTime=t;drawFilm();}
+  seek.oninput=()=>jump(+seek.value);
+  $('chapter').onchange=()=>jump(chapters[$('chapter').selectedIndex][0]);
+  cc.onclick=()=>{pressed(cc,cc.getAttribute('aria-pressed')!=='true');drawFilm();};
+  small.addEventListener('change',()=>active?drawBoard():drawFilm());
+  function onBoard(bits){return live.bits.every((n,i)=>n===bits[i]);}
+  function drawBoard(){if(active)film.draw(43+live.progress,false,live);}
+  function status(text,ok){
+    $('liveStatus').style.color=ok==null?'':ok?'#7ef3bc':'#ff979a';
+    $('liveStatus').textContent=text;
+  }
+  function failed(error){
+    worker?.terminate();worker=null;busy=false;
+    status('The comparison stopped. '+error+' Try a different board to restart.',false);
+  }
+  function run(){
+    if(busy||!active)return;
+    busy=true;
+    const request={id:generation,board:live.bits,damage:live.edit};
+    if(!worker){
+      const url=source(data.worker);
+      worker=new Worker(url);URL.revokeObjectURL(url);
+      request.payload=data.payload;
+      request.outputs=outputs;
+      worker.onerror=e=>failed(e.message);
+      worker.onmessage=({data:reply})=>{
+        busy=false;
+        if(reply.error)return failed(reply.error);
+        if(!active)return;
+        if(reply.id!==generation){run();return;}
+        const r=reply.result,match=r.first===-1;
+        live.frames=reply.frames;
+        live.outcome=r;
+        $('original').textContent=r.original;
+        $('copy').textContent=r.proteus;
+        const win=!!(r.source[125]&256);
+        const why=win?'Both chips accept the winning board.':live.touch?'The stars touch. Both chips reject the board.':'Both chips reject the board.';
+        if(match)status(why+' '+(small.matches?'All 9 pins match for 156 clocks.':live.touch?
+          'Flip one bit to change the quote to a space.':win?'Choose Touching to move two stars.':'Try the winning board.'),true);
+        else status('Clock '+(r.first+1)+' is the first mismatch. '+(r.fault.mask===2?
+          'Proteus sent a space instead of the quote.':'Proteus changed the first letter.')+' Restore the bit to compare again.',false);
+        const start=performance.now();
+        function sweep(now){
+          if(!active||reply.id!==generation)return;
+          live.progress=Math.min(1,(now-start)/1150);
+          drawBoard();
+          if(live.progress<1)requestAnimationFrame(sweep);
+        }
+        if(matchMedia('(prefers-reduced-motion:reduce)').matches){live.progress=1;drawBoard();}
+        else requestAnimationFrame(sweep);
+      };
+    }
+    worker.postMessage(request);
+  }
+  function changed(){
+    generation++;
+    live.outcome=null;live.frames=null;live.progress=0;
+    live.touch=onBoard(hint)&&collision.every(i=>live.bits[i]);
+    live.source='load';
+    $('copy').textContent=$('original').textContent='…';
+    $('flip').textContent=live.edit?'Restore bit':'Flip one bit';
+    pressed($('flip'),live.edit);
+    for(const [key,bits] of Object.entries(options))pressed($(key),onBoard(bits));
+    status(worker?'Checking the new board…':'Finding the rules and programming Proteus…');
+    drawBoard();run();
+  }
+  function select(i){
+    if(i===live.hover)return;
+    live.hover=i;
+    $('selection').textContent=i<0?'':'Row '+(1+Math.floor(i/11))+', column '+(i%11+1)+(live.bits[i]?' · Star':' · Empty');
+    drawBoard();
+  }
+  function edit(i){
+    if(i<0||i>=121)return;
+    live.bits[i]^=1;live.hover=-1;select(i);changed();
+  }
+  for(const [key,bits] of Object.entries(options))$(key).onclick=()=>{
+    live.bits.set(bits);select(-1);changed();
+  };
+  $('flip').onclick=()=>{live.edit=!live.edit;changed();};
+  function cell(e){
+    const r=screen.getBoundingClientRect();
+    return film.hit((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+  }
+  screen.onclick=e=>active?edit(cell(e)):toggle();
+  screen.onpointermove=e=>{
+    if(!active||e.pointerType==='touch')return;
+    const i=cell(e);
+    screen.style.cursor=i<0?'default':'pointer';
+    select(i);
+  };
+  screen.onpointerleave=()=>{if(active)select(-1);};
+  screen.onkeydown=e=>{
+    if(e.key===' '||e.key==='Enter'){
+      e.preventDefault();
+      if(!e.repeat)active?edit(live.hover<0?60:live.hover):toggle();
+      return;
+    }
+    const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-11,ArrowDown:11}[e.key];
+    if(!step)return;
+    e.preventDefault();
+    if(!active){jump(Math.min(60,Math.max(0,audio.currentTime+5*Math.sign(step))));return;}
+    const i=live.hover<0?60:live.hover;
+    if(step===1&&i%11===10||step===-1&&i%11===0)return;
+    select(Math.max(0,Math.min(120,i+step)));
+  };
+  screen.onfocus=()=>{if(active&&screen.matches(':focus-visible'))select(60);};
+  screen.onblur=()=>select(-1);
+  function switchView(board){
+    audio.pause();
+    active=board;
+    $('stage').classList.toggle('live',active);
+    $('cinema').hidden=$('reader').hidden=active;
+    $('lab').hidden=!active;
+    if(active){
+      screen.setAttribute('aria-label','Edit the puzzle. Arrow keys select a square. Space toggles a star.');
+      changed();
+    } else {
+      screen.style.cursor='pointer';
+      playback();
+      $('try').focus({preventScroll:true});
+    }
+  }
+  $('back').onclick=()=>switchView(false);
+  $('try').onclick=()=>switchView(true);
+  $('tools').hidden=false;
+  playback();
+}
+start().catch(e=>{$('message').hidden=false;$('message').textContent='WebGL playback failed. '+e.message;window.failed=e.message;});
+</script>
+</body>
+</html>

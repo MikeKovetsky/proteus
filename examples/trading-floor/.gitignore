@@ -1,0 +1,4 @@
+.local/
+# The hosted checkout owns site identity and the separately distributed film.
+.openai/
+dist/stand-in.mp4

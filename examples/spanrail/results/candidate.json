@@ -1,0 +1,60 @@
+{
+  "artifacts_sha256": {
+    "bridge": "750f3f584e1276a3618508236cf1b5dbac622b41ee8f4ed6da3c13cdbd8a57a3",
+    "spanrail.bin": "0ff39ade6ebcc928f294750612e159152402e4b629a4eb60b81e281eeb517a58"
+  },
+  "baseline_commit": "60922cfac2b93b3a226790dec4960d51acd71be7",
+  "challenge": "SpanRail 1",
+  "challenge_receipt_sha256": "b4f06a8b34a9a68d8bce19fab17ce4d1b71d11b29b619ad0315a04f240a890ca",
+  "command": "./bridge spanrail.bin STIMULUS_DIRECTORY NEW_RESPONSE_DIRECTORY",
+  "frozen_utc": "2026-12-13T19:37:14.768291+00:00",
+  "interface": "R S C D P Q A B on uio[0..7]. Only ui_in/uo_out connect the companion. 1024 warmup clocks under R before tick 0.",
+  "mode": "Host-assisted, 60 MHz synchronous simulation of the Tiny Tapeout top with behavioral IHP SRAM",
+  "program": {
+    "bytes": 3243,
+    "entries": 403,
+    "states": 332
+  },
+  "public_results": {
+    "host_schedules": 874763,
+    "host_schedules_passed": 874763,
+    "passed": 36,
+    "pin_cases": 99,
+    "pin_cases_passed": 99,
+    "tests": 36,
+    "ticks": 26063779
+  },
+  "rtl_sha256": "f384a8842133cbbd0803f84c7b961df56a2527c8cc4b99f0cbfc99793607bfd3",
+  "sources_sha256": {
+    "bakeoff/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bakeoff/cand_table/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bakeoff/cand_table/compiler.py": "968082394d633e0c7f870ea20e629a9e9dbb684b082abeaec4b37c6bfc1e8cf4",
+    "bakeoff/cand_table/entry.py": "bc29feccba03c77c2e25ffdd5a94c5156e41cc3ab0d3c8ed3d136fb31c034d42",
+    "examples/spanrail/PUBLIC.sha256": "6ce63b55d111764dd2dccbe2870c0adcce8bcfe78f4c841d8d8b0c801f009ecd",
+    "examples/spanrail/__init__.py": "75c23de95ef2232fb6c126d39de1290b10513cec93e80ae0b79d4148d32e5eba",
+    "examples/spanrail/__main__.py": "35214b1838febabb9a549a682b312c48191a953287e42f17fb82bb3da4672e99",
+    "examples/spanrail/build_rtl.py": "686fa0a30c831379101fd0e0ee68d28393e6f5c4689bc3578ee74c740116f77f",
+    "examples/spanrail/host.hpp": "13814f8ff6b3c19fb7494807ab0b13b284eda1f442d0da7ba66aa7d12c6a2e57",
+    "examples/spanrail/lanes.hpp": "10d2b01efb674b052fbac19d768a21782d9b3b9ffc555dd9a701998853e3c767",
+    "examples/spanrail/public/SPEC.md": "1721410da93ae8553ab2dca4bec8cdd00a9f86986e91f25b89db4d0762636f32",
+    "examples/spanrail/public/sample.resp": "76d1c54607020eb6297fe21c278e145d7c3412070923a9461b4b2871323057f4",
+    "examples/spanrail/public/sample.stim": "f45ebc1e25d71945ffabb4100e55fcc25f0e7386382b739e1c458c54eab355d2",
+    "examples/spanrail/rtl/bridge.cpp": "1b0cfd5a214326aeb0027781eed1049942e7c688077930fd58990eeccdc90441",
+    "examples/spanrail/spanrail.fsm": "b1df9cae14f8c3ba9a7192d4d76f002215f33e1a91c5f463fa6af4bb8fd24988",
+    "src/RM_IHPSG13_1P_512x32_c2_bm_bist_bb.v": "dca3b514e2d17e7deab406542d43f669923ea3164bf98f28d66d314237817641",
+    "src/project.v": "245aab113a8320b3f4c3ff1a235d9e340f7618a804a34a3fe2edc95b9899e1e8",
+    "src/proteus_core.v": "9f1d83595f0bbd3b0dea87161937de7c2ef903d39e3560e4bfa06e489002c27c",
+    "src/proteus_fifo.v": "55326d535a524769dc81ce8d76803c772c35409fc2fd97fd4dcf21df49b64cba",
+    "src/proteus_table.v": "cdc1d3755588d90af07c9fb1e5408a2e08144e94c388a9d81f8869757169ed82",
+    "src/proteus_trace.v": "52f047121981635e6af5f7ac66fb657449e2acf843010d1d772e8ec2f5bc31ca",
+    "test/ihp_sram/RM_IHPSG13_1P_512x32_c2_bm_bist.v": "2bec4b86c665f485e795da0321da2d8153947090e93d11555b19f222cbee7ed8",
+    "test/ihp_sram/RM_IHPSG13_1P_core_behavioral_bm_bist.v": "d0a6258f8e9c93d1d5b1f78c0a1d66f30d28b1ad8037e5e07f53d1a4e3670b12",
+    "test/lint/waivers.vlt": "211210e25cd45412507664bbdba747e4b147c330e1b6f26f29d0eeecd3a077f1"
+  },
+  "tools": {
+    "cxx": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+    "platform": "Darwin arm64",
+    "python": "3.11.6",
+    "verilator": "Verilator 5.055 devel rev v5.054-290-ge0ff8e65b (mod)"
+  }
+}

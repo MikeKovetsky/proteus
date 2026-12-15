@@ -1,0 +1,76 @@
+{
+  "variants": {
+    "kind=0,lit=false": {
+      "model": "proteus:block/cell_0_off"
+    },
+    "kind=0,lit=true": {
+      "model": "proteus:block/cell_0_on"
+    },
+    "kind=1,lit=false": {
+      "model": "proteus:block/cell_1_off"
+    },
+    "kind=1,lit=true": {
+      "model": "proteus:block/cell_1_on"
+    },
+    "kind=2,lit=false": {
+      "model": "proteus:block/cell_2_off"
+    },
+    "kind=2,lit=true": {
+      "model": "proteus:block/cell_2_on"
+    },
+    "kind=3,lit=false": {
+      "model": "proteus:block/cell_3_off"
+    },
+    "kind=3,lit=true": {
+      "model": "proteus:block/cell_3_on"
+    },
+    "kind=4,lit=false": {
+      "model": "proteus:block/cell_4_off"
+    },
+    "kind=4,lit=true": {
+      "model": "proteus:block/cell_4_on"
+    },
+    "kind=5,lit=false": {
+      "model": "proteus:block/cell_5_off"
+    },
+    "kind=5,lit=true": {
+      "model": "proteus:block/cell_5_on"
+    },
+    "kind=6,lit=false": {
+      "model": "proteus:block/cell_6_off"
+    },
+    "kind=6,lit=true": {
+      "model": "proteus:block/cell_6_on"
+    },
+    "kind=7,lit=false": {
+      "model": "proteus:block/cell_7_off"
+    },
+    "kind=7,lit=true": {
+      "model": "proteus:block/cell_7_on"
+    },
+    "kind=8,lit=false": {
+      "model": "proteus:block/cell_8_off"
+    },
+    "kind=8,lit=true": {
+      "model": "proteus:block/cell_8_on"
+    },
+    "kind=9,lit=false": {
+      "model": "proteus:block/cell_9_off"
+    },
+    "kind=9,lit=true": {
+      "model": "proteus:block/cell_9_on"
+    },
+    "kind=10,lit=false": {
+      "model": "proteus:block/cell_10_off"
+    },
+    "kind=10,lit=true": {
+      "model": "proteus:block/cell_10_on"
+    },
+    "kind=11,lit=false": {
+      "model": "proteus:block/cell_11_off"
+    },
+    "kind=11,lit=true": {
+      "model": "proteus:block/cell_11_on"
+    }
+  }
+}

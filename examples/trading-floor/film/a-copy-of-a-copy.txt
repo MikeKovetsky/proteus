@@ -1,0 +1,23 @@
+We invented a chip that can impersonate another chip.
+
+We call it Proteus.
+
+In this simulation, we've placed an order to buy a hundred shares. Our cancellation and a seller's offer reach the exchange on the same clock tick.
+
+We buy ten shares.
+
+Our software sends test orders, learns the exchange's rules from its replies, and programs Proteus.
+
+Now Proteus puts every bit on the wire exactly when the other device expects it. All on its own.
+
+With the original disconnected, we start from scratch. Our software programs another Proteus using only the first copy's replies.
+
+We've made a copy of a copy.
+
+Now we change one rule in the first copy. And make the second copy again.
+
+Same order. Same timing.
+
+Canceled.
+
+This chip inherited a rule the original never had.

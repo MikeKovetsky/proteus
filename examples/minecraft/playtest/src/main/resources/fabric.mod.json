@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "proteus_playtest",
+  "version": "1.0.0",
+  "name": "Proteus standalone demo launcher and playtest",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["demo.Play"],
+    "fabric-client-gametest": ["demo.PlayTest"]
+  },
+  "depends": { "minecraft": "26.3", "fabric-api": "*", "proteus": "*" }
+}

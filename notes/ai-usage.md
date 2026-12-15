@@ -11,6 +11,8 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
 | 41–49 | [Pin-test decision](landing-decision.md), program fixes and the [first learning study](learn-it-become-it.md) |
 | 50–55 | RTL v2, independent protocol oracles, FPGA and the order gate |
 | 56–61 | Regression repairs, [blind swap](../examples/blind_swap/), [adversarial exchange](../examples/adversarial_exchange/), [learned venue](../examples/mystery_exchange/) and documentation checks |
+| 62–65 | Pre-submission review, repairs, public build and [SpanRail assessment](../examples/spanrail/) |
+| 66–75 | [Minecraft](../examples/minecraft/), [browser simulator](../examples/trading-floor/), walkthroughs, Learn & Replace and the [narrated demos](../examples/trading-floor/film/) |
 
 ## 2026-11-16
 
@@ -500,3 +502,351 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     without that input and all 54 flow tests passed with it. The RTL,
     physical constraints, layout checks and independent precheck stayed
     unchanged. Each layout result belongs to its own run.
+
+65. **SpanRail blind protocol assessment, 13 December 2026.** Mike asked
+    for a protocol chosen outside the project and a team implementation.
+    A GPT-6.3 Astra design session in a separate empty workspace received
+    a neutral brief, picked the conveyor application and wrote the spec,
+    worked example, reference and grader. The [challenge receipt](../examples/spanrail/results/challenge.json)
+    records one draw and the pre-implementation freeze. The grader accepted
+    74 valid cases including the example and rejected 278 negative controls.
+
+    Using the public specification, Codex wrote the table program and
+    synchronous host. Three workers built the pin harness and controller
+    tests, developed independent public waveforms, and examined whether
+    a fixed autonomous program could see the necessary inputs. A recorder
+    heartbeat followed by travel exposed a late gate write in development.
+    The team changed the scheduling of reply writes and added the failing
+    sequence to the timing sweep. No RTL, instruction or compiler changes
+    were made.
+
+    A [frozen candidate](../examples/spanrail/results/candidate.json) ran
+    once on the sealed batch. A separate AI referee verified both manifests
+    and all 24 candidate input files before and after the run. It reported
+    [73/73 passing](../examples/spanrail/results/result.json). The sessions
+    shared a local account. No human auditor or physical host was involved.
+    The companion performed queue and application work throughout the test.
+
+    A fresh export passed 36/36 public tests, including 99 pin traces over
+    26,063,779 clocks. The extended synthetic host sweep passed 2,894,347
+    schedules. The on-chip parity mutation and absent host both failed as
+    expected. Verilator and Icarus each passed all 130 existing pin tests.
+    Compiler tests passed 73/73, flow tests 54/54 and table benches 14/14.
+    These local results add no new ASIC layout or competition submission.
+    Codex added the dated result to the [test instructions](../docs/info.md#spanrail-blind-protocol-test)
+    and verification table, then verified the receipts and reran the 36
+    public tests. The sealed score comes from the original run.
+
+66. **Minecraft trading floor, 13 December 2026.** Mike proposed a
+    playable Minecraft version of Proteus and selected Claude Opus 5.5
+    for implementation. Codex first prototyped two Java simulators for
+    the generic Yosys netlist, connected the pins and compared them
+    with the existing Verilator experiment. Opus received the prototype
+    and the task of building the Fabric mod. Codex wrote the netlist
+    exporter, launcher and independent checks. The project uses Minecraft
+    Java Edition with Fabric, a two-state digital simulation and functional
+    SRAM models. The RTL stays unchanged.
+
+    Codex compiled the standalone Java engine and compared it with fresh
+    Verilator runs. All 132 sessions matched over 520,212 paired samples.
+    Substituting the wrong venue image produced a mismatch on the first
+    tie at clock +36. Varying the clock budgets across the 132 races
+    also reproduced all 132 UART streams and 396 positions from the
+    three gateway models. Two additional uninterrupted runs matched
+    the programmed contents of all 450 used table rows. The
+    exporter and comparison suite passed 10 tests, the existing exchange
+    suite passed 34 and the compiler passed 73.
+
+    Opus implemented the Fabric mod, gate simulator, trading floor,
+    block assets and 13 passing Java tests. Codex added the first-run
+    tour, lettering, desk and ledger views, clickable SRAM policy,
+    individual wire inspection and world protections. Codex verified
+    the packaged mod against the same 132 fresh RTL sessions and
+    operated the [Minecraft client](../examples/minecraft/) through
+    Fabric's game tests. Six completed races agreed on pin checksums,
+    event bytes, timing and share balances. Breaking a gate interrupted
+    another race, and the test repaired it before the final replay.
+    A separate two-launch test confirmed that all 19,405 managed blocks
+    and the three settings survived a save and reopen. The screenshots
+    come from the game client. These checks used a local Fabric
+    development setup and synthetic orders.
+
+67. **Public browser simulator, 13 December 2026.** Mike selected a
+    standalone [3D trading floor](https://proteus-trading-floor.mkovetsky.chatgpt.site)
+    with original graphics. Codex compiled the synthesized gates and
+    both register edges to WebAssembly, implemented the paired driver,
+    SRAM, UART and three client models, and built a procedural Three.js
+    scene with inspection, trace scrubbing and CSV export. The site
+    distributes no Minecraft client, mod, captures or game artwork.
+
+    The [reproduction test](../examples/trading-floor/verify.py)
+    compared 132 sessions with fresh Verilated runs. All 520,212 pin
+    masks, 132 event streams, request and verdict times, 396 positions
+    and 450 programmed rows matched. The swapped image, malformed stop
+    bit and invalid offset were detected. In a private browsing session,
+    Codex also ran all 132 cases through the published worker. SHA-256
+    digests of the concatenated pin windows and the decoded reports
+    matched the independent RTL comparison. A subsequent CSS-only
+    publication corrected overlapping labels at 320 pixels. The site
+    runs synthetic orders. The ASIC sources and layout are unchanged.
+
+68. **Guided trading floor, 13 December 2026.** Mike found the chip
+    names and the first screen confusing. Codex renamed the racer and
+    venue in the interface to Sender and Exchange, added a four-step
+    race with measured arrival times, explained the three share counts
+    and added contextual help for mouse, touch and keyboard. Visitors
+    can skip the guide and operate the simulator directly. The guide
+    sets inputs and reads the same simulated pins and receipts as the
+    full controls.
+
+    Codex published version 3 at the existing public address and tested
+    all four steps, the signal trace, chip explanations and free play
+    there. Local browser checks included phone-sized viewports, replay
+    and back navigation. The expanded comparison passed 132 schedules,
+    520,212 pin samples, 396 positions, 450 SRAM rows, four guided lessons
+    and all three fault checks. These were functional checks. No
+    independent visitor comprehension test was conducted.
+
+69. **First-visit tests and revised guide, 13 December 2026.** Mike
+    requested fresh Luna walkthroughs and iterative copy changes. A
+    local agent reported receiving the repository guide and stopped
+    before browsing. We excluded that run. Four separate GPT-6 Luna
+    sessions at low reasoning effort viewed only the public interface
+    from fresh scratch folders. Two saw the original guide, including
+    one visit that still displayed the earlier buttons after a release.
+    The next two saw the revised desktop and phone layouts.
+    [First-visit notes](../examples/trading-floor/first-visit.md)
+    separate the observations by version. The runs used one model.
+    No human comprehension rate was measured.
+
+    Codex revised the chip roles, walkthrough, timing labels, receipt
+    explanations and trace, and added a way to resume the guide after
+    experimenting. Public version 7 passed a browser check of the four
+    steps, custom timing, resume and repeated receipt. Codex checked
+    the step heading at 17 widths and tested resuming steps 1 through 3
+    locally. The last navigation change was tested by Codex only.
+    The comparison passed 132 schedules, 520,212 pin samples, 396
+    positions, 450 programmed rows, all four lessons, reply descriptions
+    and three fault checks. The simulator engine and chip are unchanged.
+
+70. **Learn & Replace, 13 December 2026.** Mike asked to show how the
+    chip learns from another device. Codex implemented and published
+    [Learn & Replace](https://proteus-trading-floor.mkovetsky.chatgpt.site/learn)
+    alongside Race. A simulated Proteus receives the serial output of
+    a separately synthesized exchange. Browser software infers the rules
+    from those bytes and reprograms the same chip. The learner assumes
+    the two-order exchange family and its six inputs. The host records
+    comparison traces after learning, disconnects the original, and
+    runs a second Proteus as the test sender.
+
+    Codex added the [build and checks](../examples/trading-floor/README.md),
+    the 3D swap, bit and SRAM inspection, fault injection, repair and
+    evidence export. A first comparison exposed two pulled-up unused
+    pins in the RTL test fixture. The check now asserts those levels
+    and compares every tick on the four connected pins. Three venues
+    passed 1,746 queries and 6,930 bytes against Icarus, 288 transitions,
+    198 manual trials and 198 one-bit faults against Verilator, and
+    198 repairs in the browser engine. All 132 Race schedules still
+    matched. On public version 8, Codex verified the four Race steps,
+    navigation, 96 matches each on the example and a random exchange,
+    and the example’s first mismatch at tick 59 and subsequent repair.
+    The chip RTL is unchanged. These checks used digital simulation.
+
+71. **Project-informed review, 13 December 2026.** Mike requested a
+    second comprehension exercise with reviewers who knew Proteus.
+    GPT-6 Luna reviewers received the project guide and different
+    perspectives. On version 8 two used the live site. One session
+    could not open a browser. A separate reviewer used screenshots of
+    a random run. That reviewer attributed the copy’s job to the
+    second chip. Codex revised the role labels, the handoff and the
+    recording comparison, marked the simulated trades and separated
+    the 96 tests from a single manual trial on public version 9.
+
+    Codex extended the browser checks for the timing, quantity and
+    error descriptions. Three venues passed 1,746 queries, 6,930 bytes,
+    288 transitions, 198 manual trials, 198 memory faults and 198
+    repairs. Race still passed 132 schedules and four lessons. On the
+    live site a one-tick-early cancellation produced a false 110-share
+    reply at tick 58 after a bit flip. A random exchange changed from
+    50 to 40 at tick 59. Both repairs restored agreement. The chip
+    and inference algorithm did not change.
+
+    Fresh reviews of version 9 identified the two jobs after the swap.
+    A phone report called a three-ticks-late trial one tick early.
+    Codex checked the recorded screen text, reproduced both settings,
+    and added direct early, tie and late choices in version 10. An
+    incomplete report associated exporting evidence with a repair.
+    Codex verified the mismatch persisted after export. All six opening
+    choices on the public example matched the recordings. The
+    [walkthrough log](../examples/trading-floor/first-visit.md)
+    separates model observations from checks performed by Codex.
+
+    A subsequent phone review reached the requested early timing but
+    summarized a fault from the late trial alongside it. The recorded
+    actions showed a timing change before fault injection and a new
+    exchange afterward. Codex also reproduced a transient stale reply
+    immediately after changing the input. Version 11 hides the previous
+    result while the worker runs and identifies the active rules and
+    order. Checks included 66 rapid control inputs and the full
+    three-exchange comparison above.
+
+72. **Narrated demo, 13 December 2026.** Mike requested an educational
+    video. Codex wrote the [script](../examples/trading-floor/film/narration.txt),
+    rendered the simulator’s 3D board with explanatory graphics and
+    composed the score. ElevenLabs v3 supplied synthetic English speech
+    through fal. The [capture script](../examples/trading-floor/film/capture.mjs)
+    reran both tie policies, the 96 replacement tests on the default
+    exchange and an order before, during and after a one-bit fault.
+    The film uses simulation traces. Camera motion, controls and timing
+    were staged for the explanation. The video files were delivered locally.
+
+73. **The Third Confirmation, 13–14 December 2026.** Mike wanted the
+    learning and trading demonstrations to explain each other. Neon
+    suggested simplifying the story. Codex wrote the revised
+    [narration](../examples/trading-floor/film/third-confirmation.txt),
+    reran Mystery Exchange, animated the board and receipts, and mixed
+    the score. ElevenLabs v4 generated the English narration through
+    fal using the Sael voice.
+
+    The [capture script](../examples/trading-floor/film/confirmations.mjs)
+    checked 5,589 probe replies and 960 clock samples for the two timings.
+    The simulated exchange and replacement matched on 12,890 events in
+    2,548 sessions. The three confirmations refer to two trades. Each
+    of the four planted accounting faults was also reproduced in a
+    separate two-message test. Codex checked both local video exports,
+    captions, chapters and the link encoded in the closing QR code.
+
+74. **The Missing Chip, 14 December 2026.** Mike asked why the trading
+    demonstration needed hardware. Three GPT-6 Luna reviews of the
+    previous film understood the exchange swap but found the hardware
+    role unclear. The reviewers used frames and subtitles. Codex excluded
+    an attempt with prior project notes and an incomplete viewing.
+
+    Codex wrote the [new script](../examples/trading-floor/film/the-missing-chip.txt),
+    rendered the socket, controller, timing diagrams and simulated Proteus
+    dies, and composed the audio. ElevenLabs v4 supplied the Sael voice.
+    The [capture checks](../examples/trading-floor/film/socket.mjs) used
+    fresh runs of the SPI challenge and Mystery Exchange. The SPI comparison
+    matched 3,606 transactions at 6 MHz and detected the empty socket.
+    The extra delay on the red curve illustrates a missed sampling edge.
+    The trading example shows the planted first-fill fault at a one-clock
+    offset. Both examples are digital simulations. The narrated exports
+    and offline replays were delivered locally.
+
+75. **A Copy of a Copy, 14 December 2026.** Mike wanted a single
+    one-minute experiment that showed both the replacement and the
+    trading race. INK drafted alternatives. Mike chose the opening and
+    approved the [script](../examples/trading-floor/film/a-copy-of-a-copy.txt).
+    Codex developed the [two-generation test](../examples/trading-floor/film/lineage.py)
+    and [capture checks](../examples/trading-floor/film/lineage.mjs),
+    animated the three modules and composed the score. ElevenLabs v4
+    supplied the synthetic Sael narration.
+
+    Each generation used a fresh host learner and a simulated Proteus
+    receiver. The baseline second copy matched the original on 12,888
+    replies. After changing order 1's first tie rule in the first copy,
+    the new second copy matched a separately configured reference on
+    12,888 replies. Codex checked the exact compiled images, 5,589
+    probe replies and 2,880 simulated clock samples. The chip runs the
+    loaded program. Learning takes place on the computer.
+
+76. **Star Battle feasibility, 14 December 2026.** Mike asked whether
+    Proteus could impersonate Jane Street’s earlier puzzle chip. Codex
+    used the published rules and an independent reconstruction by
+    sraghup7 to write the [program and test benches](../examples/starbattle/).
+    The program checks the board on the unchanged RTL. A model of an
+    external shift register supplies the parallel interface.
+
+    A local script compared the published waveform and the independent
+    gate simulation with Proteus. Both treatments of the floating input
+    matched their respective references on 1,113 boards at a modeled
+    100 kHz puzzle clock. Mirroring the region map changed the winner.
+    At 200 kHz the first reply arrived too late. This was a programmed
+    simulation with known rules. No automatic discovery or physical
+    swap was attempted.
+
+77. **Automatic Star Battle recovery, 14 December 2026.** Mike asked
+    whether we could infer the behavior without supplying the rules.
+    Codex knew the published puzzle and built a specialized
+    [host tool](../examples/starbattle/discovery/) for counting and
+    pair constraints. It uses Yosys, decision diagrams and Z3 on
+    sraghup7’s reconstructed circuit. The discovery process takes the
+    gates and interface contract. It runs separately from the earlier
+    program and its test inputs. Codex also generalized the shared
+    code generator and verified that the original images stayed identical.
+
+    The solver found one winning input and five distinct replies. Each
+    fixed interpretation of the floating input passed the symbolic check
+    of the recovered model. Codex compared the compiled programs against
+    the independent circuit on 1,113 boards per image. The chip executes
+    the generated program autonomously. A separate 2,212-query experiment
+    using only pins produced three replies and no winner.
+
+78. **Star Battle demo, 14 December 2026.** Mike asked for a demonstration
+    of automatic recovery. Codex built an [offline browser experiment](../examples/starbattle/demo/)
+    and a silent video from the running app. The browser analyzes a
+    prepared gate graph, finds the winning input and fills a linked
+    program template. The chip simulator comes from the trading floor.
+    A digital model holds the undriven hint wire low.
+
+    Codex compared 12 browser test boards with fresh Icarus and
+    Verilator runs, injected a fault in each of the five response
+    paths and checked each repair. The browser tests exercised the
+    walkthrough, board edits, keyboard control, signal viewer and
+    export. No new RTL or physical measurement was involved.
+
+79. **Star Battle in 3D, 14 December 2026.** Mike requested the earlier
+    film’s chip style, narration and subtitles. Codex wrote the
+    [script and player](../examples/starbattle/film/), adapted the prior
+    chip geometry, modeled the puzzle board, composed the score and
+    rendered the local one-minute film. ElevenLabs v4 generated one
+    synthetic Sael take. A local transcription of the spoken section
+    matched the script after normalization.
+
+    The film samples simulated logic and memory. The offline player
+    reruns the existing experiment when a viewer edits a board. Codex
+    checked 24 caption cues, playback, seeking and ten live trials,
+    including faults and repairs, and checked layout at seven widths.
+    The quote depends on holding the reconstruction’s undriven wire low.
+
+80. **The Stand-In, 14 December 2026.** Mike requested a film about
+    replacing an undocumented part. Codex wrote the [script and animation](../examples/blind_swap/film/),
+    adapted the earlier 3D package model, composed the music, and used
+    a single synthetic Sael take from ElevenLabs v4. The premise is
+    fictional. We chose the message and generated a new card for the
+    existing SPI lab. The isolated host learner received the protocol
+    assumptions and learned the behavior through the probe program.
+
+    The controller matched 3,606 transactions with the learned replacement
+    in RTL simulation. Changing one bit in row 73 changed J to K.
+    Codex checked 352 sampled bits in the gate replay, compared the
+    exported speech to the script by local transcription and exercised
+    the offline pin replay at two widths. Media stayed local.
+
+81. **Submission roadmap, 14 December 2026.** Codex checked the organizer’s
+    announcement and GitHub Actions jobs for `60922cf`, updated R6, R7 and
+    R12 for that commit, and drafted the [submission roadmap](../ROADMAP.md).
+    A fresh Verilator rehearsal of the film card at the simulated 27 MHz
+    core clock matched all 3,606 transactions at 2.7 MHz SPI. Both the
+    empty socket and the one-bit fault were detected. The working tree
+    passed 5/5 Pico host mocks, 36/36 Mystery Exchange tests and 36/36
+    public SpanRail tests. The SpanRail check verified the records and
+    program without rerunning the private cases. No physical test or
+    submission took place.
+
+82. **Release rehearsal, 14 December 2026.** Codex paired The Stand-In
+    with the [interactive replay](../examples/trading-floor/dist/swap.html),
+    wrote the release and playback checks, added CI coverage for the SPI
+    film and public SpanRail suite, and revised the competition write-up.
+    Codex traced the 147 fanout warnings per corner at `60922cf` to 139
+    clock drivers and eight SRAM write-mask drivers. The six RTL files
+    in the layout artifact matched the local design byte for byte.
+
+    In a clean copy, Icarus and Verilator each passed 130/130 pin tests.
+    All 100 learning tests, 596 Ethernet cases and 36 public SpanRail
+    tests passed. The SPI film matched 3,606 controller transactions and
+    208,222 transitions and resets. Codex checked playback and the bit
+    flip at five viewport widths, rebuilt the Tang Nano 9K bitstream and
+    prepared offline film, bench and review materials. These checks used
+    simulation and desktop tools. Public CI for this candidate, human
+    review and a physical board test remain separate steps.
