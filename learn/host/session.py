@@ -26,7 +26,7 @@ TOLD = {
     "reset_us": 1,         # how long nRESET is held low
     "boot_us": 5,          # and how long the device then needs
     "inputs": None,        # the only symbols to learn, where every other is out of scope
-    "seen": None,          # conversations that broke an earlier copy: shadow.Watch.counterexample()
+    "seen": None,          # conversations that may have broken an earlier copy (shadow.Watch)
     "shadow": 0,           # 1: also write the program that runs the copy beside the device (shadow.py)
     "frame_bytes": 0,      # opt in to the SPI command + fixed read window contract
     "extra": 1,            # m: states beyond those found that the depth suite must cover

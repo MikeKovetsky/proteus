@@ -106,8 +106,9 @@ class Search:
 
     def seen(self, model):
         """Conversations recorded while an earlier copy ran beside the device and was wrong (shadow.py). Each is
-        asked again from a reset. One that still goes wrong is cut to the shortest run of whole transactions that
-        does, because its tail can become a question that is asked of every state."""
+        asked again from a reset. One that still goes wrong is cut to its last 1, 2, 4 or more transactions,
+        whichever is the first to go wrong too, because its tail can become a question that is asked of every
+        state."""
         for word in self.told["seen"] or ():
             found = self.test(model, 0, tuple(word))
             if not found:

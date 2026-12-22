@@ -86,7 +86,7 @@ class Shadow(unittest.TestCase):
                 watch, pins, when = run(table, made, word)
                 self.assertEqual(watch.word, word)
                 self.assertFalse(watch.mismatched or watch.lost or watch.trapped)
-                self.assertIsNone(watch.counterexample())
+                self.assertEqual(watch.conversations(), [])
                 self.assertEqual(pins.drove, bench.ONLY)
                 self.assertFalse(pins.contention)
 
@@ -135,7 +135,7 @@ class Shadow(unittest.TestCase):
                 if wrong:
                     flagged += 1
                     at_most = sum(len(part) for part in split(table.bus, word)[:expected.index(True) + 1])
-                    self.assertEqual(watch.counterexample(), word[:at_most])
+                    self.assertEqual(watch.conversations()[0], word[:at_most])
         self.assertGreaterEqual(flagged, 20)
 
     def test_the_longest_i2c_decision_that_each_rate_allows(self):
@@ -158,7 +158,7 @@ class Shadow(unittest.TestCase):
         word = words(table, random.Random(1), 400)
         watch, pins, _ = run(table, made, word, gap=2000)
         self.assertTrue(watch.lost)
-        self.assertIsNone(watch.counterexample())
+        self.assertEqual(watch.conversations(), [])
         self.assertEqual(pins.drove, bench.ONLY)
 
     def test_a_conversation_teaches_what_questions_missed(self):
@@ -185,28 +185,203 @@ class Shadow(unittest.TestCase):
             self.assertEqual(result["code"], "told", told)
 
 
+class Hard(unittest.TestCase):
+    """What a bus and a host do outside the tidy case."""
+
+    def spoiled(self, table, part):
+        """A copy that gets the first byte of the first register wrong by one bit."""
+        first = part.store[0][0][0]
+
+        def spoil(rows, phases):
+            for q in range(len(rows)):
+                for s, (to, out) in list(rows[q].items()):
+                    if out == first and (s < 256 or s in (512, 513)):
+                        rows[q][s] = (to, out ^ 1)
+
+        return given(table, spoil)[0]
+
+    def test_a_late_look_still_finds_the_wrong_conversation(self):
+        """The host looks once in a while, and the device is reset in between. One of the conversations it hands
+        back holds the wrong answer, and never more than it could belong to."""
+        family, i = "spi registers", 1
+        table, part = families.device(family, i), families.part(family, i)
+        made, rng = self.spoiled(table, part), random.Random(4)
+        idle = next(x for x in range(256) if x not in part.ops and x != part.switch)
+        for wrong_at in range(12):
+            with self.subTest(wrong_at=wrong_at), board.Board("spi", 5) as on:
+                on.plug(table)
+                on.load(made["image"])
+                control, watch, words_, looks = judge.SpiController(on, made["khz"]), shadow.Watch("spi"), [], 0
+                on.listen(True)
+                for at in range(16):
+                    if at % 3 == 0:
+                        control.reset()
+                        words_.append([])
+                    word = [judge.SELECT, part.ops[0] if at == wrong_at else idle, 0, judge.DESELECT]
+                    for s in word:
+                        control.op(s)
+                    words_[-1] += word
+                    if rng.random() < 0.3:
+                        watch.feed(*on.heard())
+                        looks += 1
+                on.run(400)
+                watch.feed(*on.heard())
+                found = watch.conversations()
+                holds = [word for word in found if part.ops[0] in word]
+                self.assertTrue(holds, (looks, found))
+                self.assertTrue(all(any(whole[:len(word)] == word for whole in words_) for word in found))
+
+    def test_a_wrong_answer_cut_off_by_a_reset_is_flagged_and_teaches_nothing_false(self):
+        table, part = families.device("i2c registers", 2), families.part("i2c registers", 2)
+        made = self.spoiled(table, part)
+        with board.Board("i2c", 5) as on:
+            on.plug(table)
+            on.load(made["image"])
+            control, watch = judge.I2cController(on, made["khz"]), shadow.Watch("i2c")
+            on.listen(True)
+            control.reset()
+            asked = [judge.START + (part.address << 1 | 1), judge.READ_ACK]
+            for s in asked:
+                control.op(s)
+            control.reset()
+            for s in (judge.START + ((part.address ^ 0x10) << 1), judge.STOP):
+                control.op(s)
+            on.run(400)
+            watch.feed(*on.heard())
+        self.assertTrue(watch.mismatched)
+        self.assertIn(asked, watch.conversations())
+
+    def test_another_device_on_the_same_spi_wires_is_not_compared(self):
+        table, part = families.device("spi registers", 1), families.part("spi registers", 1)
+        made, _ = given(table)
+        with board.Board("spi", 5) as on:
+            on.plug(table)
+            on.load(made["image"])
+            control, watch = judge.SpiController(on, made["khz"]), shadow.Watch("spi")
+            on.listen(True)
+            control.reset()
+            word = [judge.SELECT, part.ops[0], 0, judge.DESELECT]
+            for turn in range(3):
+                for s in word:
+                    control.op(s)
+                for bit in range(16):  # CS stays high. Another device answers another controller's bytes
+                    level = board.P3 | (board.P2 if bit % 3 else 0)
+                    on.far(board.P0 | board.P1 | board.P2 | board.P3, level)
+                    on.run(15)
+                    on.far(board.P0 | board.P1 | board.P2 | board.P3, level | board.P0)
+                    on.run(15)
+                on.far(board.P0 | board.P1 | board.P3, board.P3)
+                on.run(60)
+            on.run(200)
+            watch.feed(*on.heard())
+        self.assertFalse(watch.mismatched)
+        self.assertEqual(watch.word, word * 3)
+
+    def test_the_published_spi_limits_are_enough(self):
+        for family, i in (("spi registers", 1), ("spi modes", 0), ("spi fields", 2)):
+            table = families.device(family, i)
+            made, _ = given(table)
+            limits, rng = made["spi_timing"], random.Random(i)
+            self.assertLessEqual(limits["sck_period"], 60000 // made["khz"])
+            pins = board.P0 | board.P1 | board.P3
+            with self.subTest(family), board.Board("spi", 5) as on:
+                on.plug(table)
+                on.load(made["image"])
+                watch, sent = shadow.Watch("spi"), []
+                on.listen(True)
+                judge.SpiController(on, made["khz"]).reset()
+                for word in split("spi", words(table, rng, 900)):
+                    on.far(pins, 0)
+                    on.run(limits["cs_lead"] - limits["sck_half"])
+                    for s in word[1:-1]:
+                        for bit in range(7, -1, -1):
+                            level = board.P1 if s >> bit & 1 else 0
+                            on.far(pins, level)
+                            on.run(limits["sck_half"])
+                            on.far(pins, level | board.P0)
+                            on.run(limits["sck_half"])
+                    on.far(pins, 0)
+                    on.run(limits["cs_trail"])
+                    on.far(pins, board.P3)
+                    on.run(limits["cs_high"])
+                    sent += word
+                on.run(400)
+                watch.feed(*on.heard())
+                self.assertFalse(watch.mismatched)
+                self.assertEqual(watch.word, sent)
+
+    def test_a_mistake_without_a_recording_is_an_outcome_of_its_own(self):
+        """The device is not reset for longer than the host can remember."""
+        family = "spi untraced"
+        table, part = families.device(family, 0), families.part(family, 0)
+        made, model = given(table, lambda rows, phases: [
+            rows[q].update({s: (to, out ^ 1) for s, (to, out) in rows[q].items() if s < 256 and out == part.plain[0]})
+            for q in range(len(rows))])
+        result = {"model": model, "shadow": made}
+        rng = random.Random(2)
+        quiet = [[judge.SELECT, 0, judge.DESELECT]] * (shadow.LONGEST // 3 + 1)
+        coming = iter(quiet + [one for _ in range(80) for one in bench.manual(part, rng, 0.0)])
+        with board.Board("spi", 5) as on:
+            on.plug(table)
+            row = bench.beside(on, table, result, coming, enough=len(quiet) + 40)
+            self.assertEqual(row["outcome"], bench.UNTAUGHT)
+            self.assertEqual((row["conversations"], row["flagged"]), ([], len(quiet) + 1))
+
+    def test_a_dead_comparison_fails_the_count(self):
+        table, part = families.device("spi modes", 0), families.part("spi modes", 0)
+        first = part.store[0][0][0]
+        right = shadow.MISMATCH
+        shadow.MISMATCH = 0x00  # the chip now reports something the host does not take for a mismatch
+        try:
+            made, model = given(table, lambda rows, phases: [
+                rows[q].update({s: (to, out ^ 1) for s, (to, out) in rows[q].items() if s < 256 and out == first})
+                for q in range(len(rows))])
+        finally:
+            shadow.MISMATCH = right
+        with board.Board("spi", 5) as on:
+            on.plug(table)
+            row = bench.beside(on, table, {"model": model, "shadow": made},
+                               bench.traffic(part, random.Random(1)), enough=60)
+        self.assertIsNotNone(row["should_flag"])
+        self.assertIsNone(row["flagged"])
+        rows = [{"family": "spi modes", "i": 0, "verdict": judge.MISSED, "rounds": [row]}]
+        self.assertTrue(any("not flagged" in line for line in bench.failures(rows)))
+
+
 class Reading(unittest.TestCase):
     """Watch alone, on bytes."""
 
-    def test_only_a_recording_from_a_reset_counts(self):
-        R, B, S, E = shadow.RESET, shadow.BYTE, shadow.BEGIN, shadow.END
+    def setUp(self):
+        self.R, self.B, self.S, self.E = shadow.RESET, shadow.BYTE, shadow.BEGIN, shadow.END
+        self.bad = bytes((shadow.MISMATCH,))
+
+    def test_a_recording_that_did_not_start_at_a_reset_is_not_used(self):
+        R, B, S, E = self.R, self.B, self.S, self.E
         watch = shadow.Watch("spi")
-        watch.feed(bytes((S, B, 1, E)), bytes((shadow.MISMATCH,)))
-        self.assertIsNone(watch.counterexample())
-        watch.feed(bytes((R, S, B)), b"")
-        self.assertIsNone(watch.counterexample())
-        watch.feed(bytes((9, E)), b"")
-        self.assertEqual(watch.counterexample(), [256, 9, 257])
-        watch.feed(bytes((S, B, 5, E, R)), b"")
-        self.assertEqual(watch.counterexample(), [256, 9, 257])
-        self.assertEqual((watch.transactions, watch.resets), (3, 2))
+        watch.feed(bytes((S, B, 1, E)), self.bad)
+        watch.feed(bytes((R, S, B, 9, E)), b"")  # the copy was right here
+        self.assertTrue(watch.mismatched)
+        self.assertEqual(watch.conversations(), [])
+        watch.feed(bytes((S, B)), self.bad)  # read in the middle of the transaction that broke it
+        self.assertEqual(watch.conversations(), [])
+        watch.feed(bytes((5, E)), b"")
+        self.assertEqual(watch.conversations(), [[256, 9, 257, 256, 5, 257]])
+        self.assertEqual((watch.transactions, watch.resets), (3, 1))
+
+    def test_every_conversation_it_can_belong_to_is_kept(self):
+        R, B, S, E = self.R, self.B, self.S, self.E
+        watch = shadow.Watch("spi")
+        watch.feed(bytes((R, S, B, 1, E, R, S, B, 2, E)), b"")
+        watch.feed(bytes((R, S, B, 3, E)), b"")
+        watch.feed(bytes((R, S, B, 4, E)), self.bad)
+        self.assertEqual(watch.conversations(), [[256, x, 257] for x in (2, 3, 4)])
 
     def test_a_gap_spoils_it(self):
         watch = shadow.Watch("i2c")
-        watch.feed(bytes((shadow.RESET, shadow.BEGIN, shadow.BYTE)), b"", overflow=True)
-        watch.feed(bytes((0xA0, 0x99, shadow.END)), bytes((shadow.MISMATCH,)), overflow=True)
-        self.assertTrue(watch.lost)
-        self.assertIsNone(watch.counterexample())
+        watch.feed(bytes((self.R, self.S, self.B)), b"", overflow=True)
+        watch.feed(bytes((0xA0, 0x99, self.E)), self.bad, overflow=True)
+        self.assertTrue(watch.lost and watch.mismatched)
+        self.assertEqual(watch.conversations(), [])
 
 
 if __name__ == "__main__":

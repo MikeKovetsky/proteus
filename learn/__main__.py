@@ -317,10 +317,9 @@ def shadowing():
     """Two devices of the development set. In each, one part of the manual cannot be found by asking."""
     board.build()
     good = True
-    say("The device keeps its place. The copy runs in the chip beside it, answers on P5 only, and is compared with")
-    say("the device on every bit. RTL simulation, and a controller that uses the locked part of the manual in %g%%"
-        % (100 * shadow.RARE))
-    say("of its turns.")
+    wrapped("The device keeps its place. The copy runs in the chip beside it and answers on P5 only. The chip "
+            "compares the bits that the device sends with the copy's. This is RTL simulation, with a controller that "
+            "opens the locked part of the manual in %g%% of its turns." % (100 * shadow.RARE))
     for family in ("spi untraced", "i2c untraced"):
         table = families.device(family, 0)
         with board.Board(table.bus, 7) as on:
@@ -340,14 +339,14 @@ def shadowing():
                     say("    %-34s %-8s %s" % ("the controller", "device", "copy"))
                     for line in shadow.spoken(table.bus, row["said"]):
                         say("    %-34s %-8s %s" % line)
-                    say("    The host gives the %d symbols since the last reset back to the learner."
-                        % len(row["conversation"]))
+                    say("    The host gives the conversation since the device's last reset back to the learner "
+                        "(%s symbols)." % " and ".join("%d" % len(word) for word in row["conversations"]))
             verdict = judge.judge(on, table, result)["verdict"]
             say("The judge, over every reachable state and symbol of the last copy: %s" % verdict)
-            rows = [{"rounds": done}]
+            rows = [{"rounds": done, "verdict": verdict, "family": family, "i": 0}]
             for name, count in shadow.totals(rows).items():
                 say("    %-52s %d" % (name, count))
-            good = good and verdict == judge.EXACT and len(done) > 1
+            good = good and verdict == judge.EXACT and len(done) > 1 and not shadow.failures(rows)
 
             heading("%s: what it cannot do" % table.name)
             on.plug(table)  # the judge had taken it off the board
@@ -379,11 +378,9 @@ def shadow_draw(count, freeze, out):
     for line in shadow.summary(rows):
         say(line)
     say("%.0f s" % (time.time() - began))
-    counted = shadow.totals(rows)
-    bad = (counted["answers on the bus that were not the device's"] or
-           counted["pins other than P5 driven, or two drivers at odds"] or
-           counted["flags on a copy that had made no mistake"] or
-           any(row["verdict"] in judge.FAILURES for row in rows))
+    bad = shadow.failures(rows)
+    for line in bad:
+        say("MUST NOT HAPPEN: %s" % line)
     return 1 if bad else 0
 
 

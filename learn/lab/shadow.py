@@ -27,7 +27,8 @@ SESSION = 100     # transactions between two resets of the device
 RARE = 0.025      # of transactions, those that go through the locked part of the manual
 ROUNDS = 6
 ONLY = 1 << PREDICT
-CAUGHT, QUIET, LOST = "caught", "quiet", "lost"
+GAP = 100         # clocks with nothing on the bus after each transaction
+CAUGHT, QUIET, LOST, UNTAUGHT = "caught", "quiet", "lost", "caught, no recording"
 
 
 # ---- a controller that knows the manual
@@ -119,8 +120,9 @@ class Pair:
 
 
 def beside(on, table, result, coming, enough=ENOUGH, gap=4):
-    """Runs the shadow under `coming` until it catches a mismatch or `enough` transactions were quiet. `gap` is
-    how many clocks the host takes over each byte it reads."""
+    """Runs the shadow under `coming` until it has a recording of a mismatch, or `enough` transactions were quiet,
+    or `enough` more brought no recording of the one it saw. `gap` is how many clocks the host takes over each
+    byte it reads."""
     khz, pair = result["shadow"]["khz"], Pair(table, result["model"])
     if not on.load(result["shadow"]["image"]):
         raise RuntimeError("the shadow does not load")
@@ -150,25 +152,28 @@ def beside(on, table, result, coming, enough=ENOUGH, gap=4):
                 said.append((s, out, copy))
                 if got != out:
                     row["wrong_answers"] += 1
-                if on.bus == "i2c" and s < judge.READ_ACK and out:  # not acknowledged: give up
+                if on.bus == "i2c" and s < judge.READ_ACK and got:  # not acknowledged: give up
                     control.op(judge.STOP)
                     said.append((judge.STOP,) + pair.step(judge.STOP))
                     break
             if row["should_flag"] is None and any(out != copy for _, out, copy in said):
                 row["should_flag"], row["said"] = count + 1, said
             count += 1
+            on.run(GAP)
             if host():
                 row["outcome"] = LOST
                 break
             if watch.mismatched and row["flagged"] is None:
                 row["flagged"] = count
-            if watch.counterexample():
+            if watch.conversations():
                 row["outcome"] = CAUGHT
                 break
-            if count >= enough and row["flagged"] is None:
+            if count >= enough + (row["flagged"] or 0):
                 break
     except judge.Fault as fault:
         row["faults"].append(str(fault))
+    if row["outcome"] == QUIET and row["flagged"]:
+        row["outcome"] = UNTAUGHT
     pins = on.pins()
     if pins.drove & ~ONLY:
         row["faults"].append("the chip drove pins %02X" % pins.drove)
@@ -177,7 +182,7 @@ def beside(on, table, result, coming, enough=ENOUGH, gap=4):
     on.listen(False)
     on.far(0, 0)  # the controller lets go of the bus, so that the host may ask again
     row.update(transactions=count, bus_ms=(on.cycle - began) / 60000.0, trapped=watch.trapped,
-               conversation=watch.counterexample())
+               conversations=watch.conversations())
     return row
 
 
@@ -185,10 +190,11 @@ def beside(on, table, result, coming, enough=ENOUGH, gap=4):
 
 def rounds(on, part, table, seed, rare=RARE, enough=ENOUGH, most=ROUNDS, say=None):
     """Learn, run beside, relearn. Returns (the last result, one row a round, the conversations fed back)."""
-    coming = traffic(part, random.Random(seed), rare)
+    coming = traffic(part, random.Random(families.seed("the controller's", seed)), rare)
     seen, done, result = [], [], None
+    learner_seed = families.seed("the learner's", seed) % 100000 + 1  # nothing of the device in it
     while len(done) < most:
-        told = {"bus": table.bus, "seed": seed % 100000 + 1, "shadow": 1}
+        told = {"bus": table.bus, "seed": learner_seed, "shadow": 1}
         if seen:
             told["seen"] = seen
         result = jail.learn(on, told)
@@ -209,7 +215,7 @@ def rounds(on, part, table, seed, rare=RARE, enough=ENOUGH, most=ROUNDS, say=Non
             say("  round %d: %s after %d transactions" % (len(done), row["outcome"], row["transactions"]))
         if row["outcome"] != CAUGHT or row["faults"]:
             break
-        seen.append(row["conversation"])
+        seen += [word for word in row["conversations"] if word not in seen]
     return result, done, seen
 
 
@@ -226,8 +232,8 @@ def one(task):
             result, done, seen = rounds(on, part, table, seed, **options)
             report = judge.judge(on, table, result)
         for each in done:
-            if each.get("conversation"):
-                each["conversation"] = len(each["conversation"])
+            if "conversations" in each:
+                each["conversations"] = [len(word) for word in each["conversations"]]
         row.update(rounds=done, verdict=report["verdict"], true_states=report["true_states"],
                    states=report.get("learned_states"), outcome=done[-1].get("outcome", done[-1]["code"]),
                    wall_s=time.time() - began)
@@ -256,8 +262,8 @@ def story(row):
     for each in row["rounds"]:
         if "outcome" not in each:
             said.append(each["code"])
-        elif each["outcome"] == CAUGHT:
-            said.append("caught at %d" % each["flagged"])
+        elif each["flagged"]:
+            said.append("%s at %d" % (each["outcome"], each["flagged"]))
         else:
             said.append("%s for %d" % (each["outcome"], each["transactions"]))
         said += each.get("faults", [])
@@ -277,8 +283,22 @@ def totals(rows):
         "flags on a copy that had made no mistake": sum(
             one["flagged"] is not None and (one["should_flag"] is None or one["flagged"] < one["should_flag"])
             for one in each),
-        "recordings with a gap": sum(one["outcome"] == LOST for one in each),
+        "recordings with a gap, or none of the mistake": sum(one["outcome"] in (LOST, UNTAUGHT) for one in each),
     }
+
+
+def failures(rows):
+    """What must not happen whatever the devices are. An unflagged mistake counts, and so does a lost recording."""
+    said = totals(rows)
+    bad = [name for name in ("answers on the bus that were not the device's",
+                             "pins other than P5 driven, or two drivers at odds",
+                             "flags on a copy that had made no mistake",
+                             "recordings with a gap, or none of the mistake") if said[name]]
+    if said["copies that gave a wrong answer in use"] != said["of those, flagged in that same transaction"]:
+        bad.append("a wrong answer in use that was not flagged in its transaction")
+    bad += ["%s: %s #%d" % (row["verdict"], row["family"], row["i"]) for row in rows
+            if row["verdict"] in judge.FAILURES]
+    return bad
 
 
 def summary(rows):

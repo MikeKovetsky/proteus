@@ -183,6 +183,7 @@ class Board {
     hear_in_ = 1;
     heard_[0].clear();
     heard_[1].clear();
+    early_.clear();
   }
   const std::vector<uint8_t> &heard(int port) {
     given_[port] = std::move(heard_[port]);
@@ -278,12 +279,16 @@ class Board {
   void hear() {
     hear_in_ = 4;
     if (!half_ && !(status() & ST_HAS)) {
+      if (port_ == PORT_DATA) {  // all that came before these status bytes has been read
+        heard_[1].insert(heard_[1].end(), early_.begin(), early_.end());
+        early_.clear();
+      }
       port_ ^= 1;
       drive_host();
       return;
     }
     if (half_) {
-      heard_[port_].push_back(static_cast<uint8_t>(low_half_ | (status() & 15) << 4));
+      (port_ ? early_ : heard_[0]).push_back(static_cast<uint8_t>(low_half_ | (status() & 15) << 4));
       hear_in_ = gap_;
     } else {
       low_half_ = status() & 15;
@@ -520,7 +525,7 @@ class Board {
   uint8_t drove_ = 0, low_half_ = 0;
   bool listening_ = false, half_ = false;
   int hear_in_ = 0, gap_ = 4;
-  std::vector<uint8_t> heard_[2], given_[2];
+  std::vector<uint8_t> heard_[2], given_[2], early_;
   int kind_ = DEV_NONE, delay_ = 0;
   Table t_;
   Quirks q_;
