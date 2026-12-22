@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proteus · Inside the chip in 3D</title>
+<meta name="description" content="Turn the routed Proteus layout around, switch its layers off and zoom in to single wires. Runs on a phone.">
+<meta name="theme-color" content="#070708">
+<meta property="og:title" content="Proteus · Inside the chip in 3D">
+<meta property="og:description" content="Turn the routed layout around, switch its layers off and zoom in to single wires.">
+<meta property="og:image" content="https://proteus-trading-floor.mkovetsky.chatgpt.site/chip.webp">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="chip.css">
+<script src="chip-data.js" defer></script>
+<script src="chip.js" defer></script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" tabindex="0" role="img" aria-label="3D view of the routed Proteus layout. Drag to rotate, pinch or scroll to zoom. Arrow keys rotate, plus and minus zoom."></canvas>
+  <header>
+    <h1><a href="./swap.html"><img alt="" src="mark.svg" width="26" height="30">Proteus</a></h1>
+    <p>Routed layout 8f57404, 1.72 × 0.71 mm</p>
+  </header>
+  <p id="status" role="status">Loading the layout…</p>
+</main>
+<div id="panel">
+  <div class="row" id="views" role="group" aria-label="Camera">
+    <button type="button" id="viewWhole">Whole chip</button>
+    <button type="button" id="viewClose">Close-up</button>
+    <button type="button" id="viewTop">From above</button>
+  </div>
+  <div class="row" id="heightRow">
+    <label for="height">Layer height</label>
+    <input id="height" type="range" min="1" max="60" step="1" value="16">
+    <output id="heightOut" for="height">16× real</output>
+  </div>
+  <div id="layers" role="group" aria-label="Layers"></div>
+</div>
+</body>
+</html>

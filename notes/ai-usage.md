@@ -862,3 +862,31 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     The complete logs matched byte for byte. The checker accepted a
     complete and a short capture and rejected eight altered captures.
     No wire delays or physical boards were used in these simulations.
+
+84. **Public chip overview, 14 December 2026.** Codex redesigned and
+    published the [Proteus landing page](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
+    as Site version 13. ImageGen created the package and board illustration.
+    Codex projected the logo and a cutaway onto it. The bond wires are
+    illustrative. The die image comes from the GDS render in the
+    [`8f57404` layout run](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721).
+    The gate replay still refers to `60922cf`. Codex added the first-byte
+    display to the two recorded captures and moved the trading race to
+    [its own page](https://proteus-trading-floor.mkovetsky.chatgpt.site/race).
+    The [new landing tests](../examples/trading-floor/check_landing.cjs)
+    and the existing player tests each passed at five sizes. A separate
+    sweep checked the layout at 37 widths. Signed-out desktop and mobile
+    browser checks covered the die viewer, film, damaged pin replay,
+    entry into both trading demos and the old manual-controls link.
+    No circuit, chip program, measured trace or narration changed.
+
+85. **3D chip view, 21 December 2026.** Tiny Tapeout's layout viewer
+    crashed on Mike's iPhone. In desktop Chrome its page peaked at about
+    1.35 GB. Claude Code reduced the published `8f57404` layout to
+    126,658 boxes with [chip_boxes.py](../examples/trading-floor/chip_boxes.py)
+    and wrote a [WebGL viewer](../examples/trading-floor/dist/chip.html)
+    whose page used about 140 MB in the same browser. The landing page
+    embeds it on request. The [landing tests](../examples/trading-floor/check_landing.cjs)
+    now also check the embedded and full-page viewers and passed at five
+    sizes. Codex published the result as Site version 14, and Claude Code
+    opened both live viewers signed out at phone and desktop sizes. All
+    of this ran in desktop Chrome. No circuit or chip program changed.

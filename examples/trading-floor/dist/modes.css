@@ -35,3 +35,5 @@
   body:not(.lab) .modes a{padding:7px 6px;font-size:.805rem}
   body:not(.lab) .actions .icon,body:not(.lab) .actions #guide{width:29px}
 }
+
+.brand .home{display:inline-flex;align-items:center;gap:inherit;text-decoration:none;color:inherit}

@@ -126,7 +126,7 @@ explain the assumptions, negative controls and limits.
 
 ## More experiments
 
-**[Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/)** puts two
+**[Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/race)** puts two
 simulated Proteus chips on a trading floor. Try to cancel a single order
 as a seller appears. In [Learn & Replace](https://proteus-trading-floor.mkovetsky.chatgpt.site/learn),
 the browser learns a two-order exchange and reloads the blue chip as its

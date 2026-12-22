@@ -1,8 +1,25 @@
-# Proteus Trading Floor
+# Proteus landing page and trading floor
 
-[Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/) and
+[Open Proteus](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap) and select the chip or
+**Die layout** to see the design inside the package. The package, board
+and bond wires are illustrations. The zoomable die is a scaled image from
+the [routed layout for `8f57404`](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721).
+Use the expand button to inspect both SRAM banks. Proteus has yet to be fabricated.
+
+Select **3D** to turn the same layout around, hide its layers and zoom in
+to single wires. The viewer also has [its own page](https://proteus-trading-floor.mkovetsky.chatgpt.site/chip).
+It draws about 127,000 boxes, so it runs where the full
+[layout viewer](https://mikekovetsky.github.io/proteus/) needs more memory
+than a phone gives a page. It leaves out vias, fillers, antenna diodes, tie
+cells and the insides of the standard cells. To rebuild [its data](dist/chip-data.js),
+download the [published layout](https://mikekovetsky.github.io/proteus/tinytapeout.oas),
+install `klayout` with pip and run [`chip_boxes.py`](chip_boxes.py) on the file.
+
+[Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/race) and
 [Learn & Replace](https://proteus-trading-floor.mkovetsky.chatgpt.site/learn)
-run digital circuits in your browser. Both use simulated orders.
+run digital circuits in your browser. Both use simulated orders. The site
+root opens the chip overview. The old `/#explore` link still opens the
+manual race controls. Select the Proteus logo in either lab to return.
 
 ## The Stand-In
 
@@ -21,7 +38,7 @@ pin viewer also work offline without the video.
 
 ## Race
 
-[Can you cancel in time?](https://proteus-trading-floor.mkovetsky.chatgpt.site)
+[Can you cancel in time?](https://proteus-trading-floor.mkovetsky.chatgpt.site/race)
 You place a buy order for 100 shares and change your mind as a seller
 appears. The orange **Sender** (the racer in the code) sends both signals.
 The blue **Exchange** (the venue) acts on whichever arrives first. Both
@@ -39,7 +56,7 @@ Select **Watch the first race**. Each step runs the chips again.
    programs report 100, 0 and 200 shares. One mistakes receipt #4 for a
    cancellation. Another counts the same purchase twice.
 
-[Try the controls](https://proteus-trading-floor.mkovetsky.chatgpt.site/#explore)
+[Try the controls](https://proteus-trading-floor.mkovetsky.chatgpt.site/race#explore)
 to choose the rule, move the cancellation up to 16 ticks in either
 direction or repeat the exchange’s reply. Changes run immediately.
 Select **Watch in slow motion** to replay the race. Hover over, focus or
@@ -157,6 +174,16 @@ The [procedural board](dist/board.mjs) maps each die's 6,311 gates and
 sits at an edge. The layout groups cells for inspection. Physical
 placement, propagation delays and analog effects are outside this
 two-state model. The chips operate on synthetic orders only.
+
+## Check the landing page
+
+With Node.js, Playwright and a Chromium browser installed, run
+`node examples/trading-floor/check_landing.cjs` from the repository root.
+Use `CHROME_CHANNEL=chrome` for an installed Google Chrome. The test
+intercepts requests locally and checks the cutaway, zoom controls,
+missing-film fallback, bit display and routes into both demos at five
+screen sizes. For playback and signal checks with the MP4 present, run
+`node examples/blind_swap/film/check_player.cjs`.
 
 ## Rebuild and verify
 

@@ -3,58 +3,218 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Stand-In · Proteus</title>
-<meta name="description" content="One working chip, no manual. Watch a simulated replacement answer the same controller. Then change one bit and catch the swap.">
-<meta name="theme-color" content="#080c11">
+<title>Proteus · One chip. Many identities.</title>
+<meta name="description" content="A programmable chip designed to stand in for another device. Watch a simulated swap, flip one bit in the replacement, and see what the controller reads.">
+<meta name="theme-color" content="#070707">
+<meta property="og:title" content="Proteus · One chip. Many identities.">
+<meta property="og:description" content="Can a controller tell we swapped its chip? Watch the experiment and change one bit.">
+<meta property="og:image" content="https://proteus-trading-floor.mkovetsky.chatgpt.site/proteus.webp">
 <link rel="icon" href="mark.svg">
+<link rel="preload" href="lib/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="proteus.webp" as="image">
 <link rel="stylesheet" href="swap.css">
+<script src="swap-data.js" defer></script>
+<script src="swap.js" defer></script>
 </head>
-<body>
-<header>
-  <a class="brand" href="./swap.html"><img alt="" src="mark.svg" width="27" height="30">Proteus</a>
-  <nav aria-label="More from Proteus">
-    <a href="./learn.html">Learn &amp; Replace</a>
-    <a href="https://github.com/MikeKovetsky/proteus">GitHub</a>
-  </nav>
-</header>
-<main>
-  <section class="intro">
-    <p class="tag">The Stand-In <span>/</span> Digital simulation</p>
-    <h1>Would the machine notice a different chip?</h1>
-    <p>The original chip has no manual. Our software uses Proteus to send commands and learn from the replies. Then we remove the original, turn off the learner and let Proteus answer on its own.</p>
-  </section>
-  <div class="experiment">
-    <section aria-label="One-minute film">
-      <div class="player">
-        <video aria-label="The Stand-In, narrated in English with visible captions" controls playsinline preload="none" poster="stand-in.jpg" src="stand-in.mp4" aria-describedby="caption"></video>
-        <button id="play" hidden aria-label="Play The Stand-In"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1L15 8 3 15Z"/></svg>Play film<span>1:00</span></button>
-      </div>
-      <p id="missing" hidden>To watch offline, place <code>stand-in.mp4</code> beside this page. <a href="https://proteus-trading-floor.mkovetsky.chatgpt.site/stand-in.mp4">Get the film</a></p>
-      <div class="meta" id="caption"><span>English narration and subtitles</span><a href="stand-in.en.srt" download>Save subtitles</a></div>
-      <details><summary>Read the transcript</summary><div id="transcript"></div></details>
-    </section>
-    <section id="try" aria-labelledby="title">
-      <p class="tag">Pin replay <span>/</span> SPI at 6 MHz</p>
-      <h2 id="title">Try changing one bit.</h2>
-      <p>Three commands unlock a message you can read once. The controller reads it from the original, then repeats the test with Proteus.</p>
-      <div class="compare">
-        <div><span>Original</span><samp id="original"></samp></div>
-        <div><span>Proteus</span><samp id="copy"></samp></div>
-      </div>
-      <div class="result" role="status"><strong id="verdict"></strong><p id="reason"></p></div>
-      <button type="button" id="change" disabled>Flip one bit in Proteus</button>
-      <a id="pins" class="pins" href="swap-pins.html">Inspect the recorded signals</a>
-      <noscript>Enable JavaScript to compare the two captures.</noscript>
-    </section>
+<body id="overview">
+<a class="skip" href="#intro">Skip to content</a>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="play-icon" viewBox="0 0 24 24"><path d="M5 4.4C5 3 6.4 2.2 7.5 3L21 10.6c1 .7 1 2.2 0 2.8L7.5 21c-1.2.7-2.5 0-2.5-1.4Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h4l3-9 5 18 3-9h5"/></symbol>
+  <symbol id="digital" viewBox="0 0 24 24"><path d="M1 17h5V7h6v10h6V7h5"/></symbol>
+  <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx=".6"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M10 3v18M3 11h7m0 3h11M16 3v11"/></symbol>
+  <symbol id="io" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><circle cx="5" cy="19" r="2"/><path d="M5 7v10m14-10v10M5 12h6l3-3h5"/></symbol>
+  <symbol id="package" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12m-9-5 9 5 9-5"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10v10m0-10 9-5m-9 5L3 7"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.65 22.6c.58.1.79-.25.79-.56v-2.25c-3.23.7-3.91-1.36-3.91-1.36-.52-1.34-1.29-1.7-1.29-1.7-1.06-.73.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.73 1.27 3.4.97.11-.75.4-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11.2 11.2 0 0 1 5.81 0c2.21-1.5 3.19-1.19 3.19-1.19.62 1.6.23 2.78.11 3.07.74.82 1.19 1.85 1.19 3.12 0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.07.79 2.16v3.26c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+</svg>
+<header class="masthead">
+  <div class="wrap topbar">
+    <a class="brand" href="#overview"><img alt="" src="mark.svg" width="32" height="36">Proteus</a>
+    <nav id="nav" aria-label="On this page">
+      <a href="#overview" aria-current="location">Overview</a>
+      <a href="#how">How it works</a>
+      <a href="#demos">Experiments</a>
+      <a href="#verification">Verification</a>
+    </nav>
+    <a class="github" href="https://github.com/MikeKovetsky/proteus"><svg class="icon" aria-hidden="true"><use href="#github"/></svg>GitHub</a>
+    <button id="menu" aria-label="Open menu" aria-controls="nav" aria-expanded="false"><span></span><span></span></button>
   </div>
-  <section class="note">
-    <h2>Why the clock matters</h2>
-    <p>The controller samples the wire six million times a second. Getting a bit right after the controller has read it is already too late. On each clock, one memory row tells Proteus how to drive its pins and which row to read next.</p>
-    <p>The software knew the bus and the kind of device to expect. It had to find the commands and message. The button switches between recorded runs of the hardware design, including a run with a damaged memory row.</p>
-    <a href="https://github.com/MikeKovetsky/proteus/tree/main/examples/blind_swap">Reproduce the experiment</a>
+</header>
+<main id="intro">
+  <section class="hero" aria-labelledby="headline">
+    <div class="wrap stage">
+      <div class="copy">
+        <p class="label"><span class="circuit-line"></span>Programmable protocol emulator</p>
+        <h1 id="headline">One chip.<br><em>Many identities.</em></h1>
+        <p class="lead">In this simulation, software learns how a chip responds. Proteus takes over on its own. Can the controller tell we swapped chips?</p>
+        <div class="calls">
+          <button class="button primary" id="play" aria-controls="film"><svg class="icon" aria-hidden="true"><use href="#play-icon"/></svg>Watch the film<span>1:00</span></button>
+          <a class="button ghost" href="#try"><svg class="icon" aria-hidden="true"><use href="#digital"/></svg>Try the swap</a>
+        </div>
+      </div>
+      <figure class="product" aria-label="Proteus chip viewer">
+        <div class="art">
+          <img class="photo" src="proteus.webp" width="1536" height="1024" alt="Illustration of a black Proteus chip suspended above an illuminated socket" fetchpriority="high">
+          <svg class="light" viewBox="0 0 1536 1024" fill="none" aria-hidden="true">
+            <g stroke-linecap="round" stroke-width="2">
+              <path pathLength="100" d="M0 499 223 560 335 610"/>
+              <path pathLength="100" d="M1371 305 1441 287 1541 265"/>
+              <path pathLength="100" d="M151 1024 256 916 352 871 454 738"/>
+              <path pathLength="100" d="M1260 212 1376 90 1501 34 1536 0"/>
+              <path pathLength="100" d="M1536 806 1473 792 1370 683 1198 646"/>
+              <path pathLength="100" d="M638 837 587 923 590 1024"/>
+              <path pathLength="100" d="M0 928 305 843 420 747"/>
+            </g>
+          </svg>
+          <button type="button" class="cap" aria-label="Reveal the die layout">
+            <span class="print">
+              <img alt="" src="mark.svg" width="206" height="230">
+              <span>PROTEUS</span>
+              <i class="locator"></i>
+              <small>IHP 130 NM</small>
+            </span>
+            <span class="inside">
+              <svg id="bonds" viewBox="0 0 1000 1000" fill="none" aria-hidden="true"></svg>
+              <span class="die"><img id="die-small" alt="" width="2880" height="1187"></span>
+            </span>
+          </button>
+        </div>
+        <figcaption class="switcher" aria-label="Illustration or routed layout" role="group">
+          <button type="button" id="package-mode" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#package"/></svg>Package</button>
+          <button type="button" id="die-mode" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#layers"/></svg>Die layout</button>
+          <a href="#chip" id="open-3d"><svg class="icon" aria-hidden="true"><use href="#cube"/></svg>3D</a>
+          <button type="button" id="enlarge" title="Inspect the routed layout" aria-label="Inspect the routed layout" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#expand"/></svg></button>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="film" class="wrap cinema" hidden aria-labelledby="film-title">
+    <div class="film-head">
+      <h2 id="film-title">The Stand-In <span>Digital simulation</span></h2>
+      <button id="exit-film" aria-label="Close film"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
+    <div class="player">
+      <video aria-label="The Stand-In, narrated in English with visible captions" controls playsinline preload="none" poster="stand-in.jpg" src="stand-in.mp4" aria-describedby="caption"></video>
+    </div>
+    <p id="missing" hidden>To watch offline, place <code>stand-in.mp4</code> beside this page. <a href="https://proteus-trading-floor.mkovetsky.chatgpt.site/stand-in.mp4">Get the film</a></p>
+    <div class="meta" id="caption"><span>English narration and subtitles</span><a href="stand-in.en.srt" download>Save subtitles</a></div>
+    <details><summary>Read the transcript</summary><div id="transcript"></div></details>
+    <a class="button primary" href="#try">Try the swap</a>
+  </section>
+  <dl class="wrap specs">
+    <div><svg class="icon" aria-hidden="true"><use href="#cpu"/></svg><dt>Process node</dt><dd>IHP 130 nm</dd></div>
+    <div><svg class="icon" aria-hidden="true"><use href="#pulse"/></svg><dt>Core clock</dt><dd>60 MHz</dd></div>
+    <div><svg class="icon" aria-hidden="true"><use href="#layers"/></svg><dt>Program memory</dt><dd>512 × 64 bits</dd></div>
+    <div><svg class="icon" aria-hidden="true"><use href="#io"/></svg><dt>Digital I/O</dt><dd>24 pins</dd></div>
+  </dl>
+  <section class="wrap block chip" id="chip" aria-labelledby="chip-title">
+    <div class="chip-head">
+      <div>
+        <p class="label"><span class="circuit-line"></span>Routed layout</p>
+        <h2 id="chip-title">Go inside the chip.</h2>
+      </div>
+      <p>Turn the layout around, switch its layers off and zoom in to single wires. The two memory banks each hold half of every program row.</p>
+    </div>
+    <div class="chip-view" id="chip-view">
+      <img src="chip.webp" width="2400" height="1200" loading="lazy" alt="The routed Proteus layout in 3D. Two memory banks sit on either side of a dense patch of logic and wiring.">
+      <button type="button" class="button primary" id="load-3d"><svg class="icon" aria-hidden="true"><use href="#cube"/></svg>Explore in 3D</button>
+      <noscript>Enable JavaScript to explore the layout.</noscript>
+    </div>
+    <div class="meta"><span>Made from the design files for revision 8f57404. Layer heights are stretched. Fillers and the links between layers are left out.</span><a href="./chip.html">Open full screen</a></div>
+  </section>
+  <section class="wrap block how" id="how" aria-labelledby="how-title">
+    <div>
+      <p class="label"><span class="circuit-line"></span>How it works</p>
+      <h2 id="how-title">From a working sample <br>to a working copy.</h2>
+      <p>Imagine a machine needs a chip that’s out of production. You have one working sample and no manual.</p>
+      <p>The machine’s controller reads the wire six million times a second. Even the right bit is useless if it arrives late.</p>
+    </div>
+    <div class="steps">
+      <div><span class="step-icon"><svg class="icon"><use href="#pulse"/></svg></span><h3>Probe the original</h3><p>Our software knows the SPI interface and the device family. It sends 3,328 queries through Proteus to discover the commands and a hidden message.</p></div>
+      <div><span class="step-icon"><svg class="icon"><use href="#layers"/></svg></span><h3>Program Proteus</h3><p>The software turns the replies into a 109-row program. Each clock tick, one row tells Proteus how to drive its pins and which row to read next.</p></div>
+      <div><span class="step-icon"><svg class="icon"><use href="#cpu"/></svg></span><h3>Make the swap</h3><p>We disconnect the original and stop the learning software. The same controller repeats the test. Proteus answers on its own.</p></div>
+    </div>
+  </section>
+  <section id="try" class="bench" aria-labelledby="title">
+    <div class="wrap trial">
+      <div>
+        <p class="label"><span class="circuit-line"></span>Recorded SPI test</p>
+        <h2 id="title">Can you catch <br>the swap?</h2>
+        <p>Three commands unlock a message the controller can read only once. Flip a memory bit to compare two recordings of the same test.</p>
+        <button type="button" class="button primary" id="change" disabled>Flip one bit in Proteus</button>
+      </div>
+      <div class="monitor">
+        <div class="monitor-top"><span>Controller readout</span><span>SPI &nbsp; / &nbsp; 6 MHz</span></div>
+        <div class="compare">
+          <div><span>Original</span><samp id="original">JANE ST.</samp></div>
+          <div><span>Proteus</span><samp id="copy">JANE ST.</samp></div>
+        </div>
+        <div class="bits" aria-hidden="true"><span>First byte</span><div id="signal"></div></div>
+        <div class="result" role="status"><strong id="verdict"></strong><p id="reason"></p></div>
+        <a id="pins" class="pins" href="swap-pins.html"><svg aria-hidden="true" class="icon"><use href="#digital"/></svg>Inspect the recorded signals</a>
+        <noscript>Enable JavaScript to compare the two captures.</noscript>
+      </div>
+    </div>
+  </section>
+  <section class="wrap block experiments" id="demos" aria-labelledby="demos-title">
+    <p class="label"><span class="circuit-line"></span>Interactive experiments</p>
+    <h2 id="demos-title">Put two chips to work.</h2>
+    <div class="experiments-grid">
+      <a class="demo race" href="./race.html">
+        <svg class="plot" viewBox="0 0 520 148" fill="none" aria-hidden="true">
+          <defs><pattern id="lines" patternUnits="userSpaceOnUse" width="23" height="23"><path d="M23 0H0V23" stroke="white" opacity=".1"/></pattern></defs>
+          <rect width="520" height="148" fill="url(#lines)"/>
+          <path d="M260 4V144" stroke="white" opacity=".55" stroke-dasharray="3 4"/>
+          <path class="amber" d="M0 60H260V25H321V60H520"/><path class="blue" d="M0 125H260V90H321V125H520"/>
+          <circle cx="260" cy="25" r="5" fill="#ff813b"/><circle cx="260" cy="90" r="5" fill="#78deff"/>
+        </svg>
+        <h3>Race the exchange</h3>
+        <p>You cancel an order just as a seller appears. Move the cancel by a single clock tick, or change the rule that breaks a tie.</p>
+        <span class="action"><svg class="icon"><use href="#play-icon"/></svg>Start the race</span>
+      </a>
+      <a class="demo learn" href="./learn.html">
+        <svg class="plot" viewBox="0 0 520 148" fill="none" aria-hidden="true">
+          <rect width="520" height="148" fill="url(#lines)"/>
+          <g id="table"></g>
+          <path class="amber" d="M0 90H62V55H93V90H124V55H155V90H192"/>
+          <path class="blue" d="M328 90H365V55H396V90H427V55H458V90H520"/>
+        </svg>
+        <h3>Learn &amp; Replace</h3>
+        <p>Give the exchange a new set of hidden rules. Let your browser discover them, program the second chip, then test its answers.</p>
+        <span class="action"><svg class="icon"><use href="#play-icon"/></svg>Run the experiment</span>
+      </a>
+    </div>
+    <p class="caption">Both experiments simulate digital circuits. No real trades take place.</p>
+  </section>
+  <section class="wrap block proof" id="verification" aria-labelledby="proof-title">
+    <div>
+      <p class="label"><span class="circuit-line"></span>Verification</p>
+      <h2 id="proof-title">Every sampled bit.</h2>
+      <p>The controller read 71,312 bits across 3,606 transactions. Every bit matched. We got the same result in a <a href="https://github.com/MikeKovetsky/proteus/tree/8f57404ae48c2ce789a4d9ab37dbc52dc25f916a/examples/blind_swap/film#replay-the-film-on-ihp-gates">gate simulation of revision 60922cf</a>.</p>
+      <p>The chip package is an illustration. The die view shows the routed layout for revision 8f57404. Proteus has yet to be fabricated.</p>
+    </div>
+    <div class="evidence">
+      <a href="https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152171065666"><svg class="icon"><use href="#check"/></svg>Routed pin tests <b>130 / 130</b></a>
+      <a href="https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152171065648"><svg class="icon"><use href="#check"/></svg>Tiny Tapeout precheck <b>10 / 10</b></a>
+      <a href="https://github.com/MikeKovetsky/proteus/actions/runs/49428359645"><svg class="icon"><use href="#check"/></svg>Learning tests <b>100 / 100</b></a>
+      <a href="https://github.com/MikeKovetsky/proteus/blob/8f57404ae48c2ce789a4d9ab37dbc52dc25f916a/WRITEUP.md"><svg class="icon"><use href="#github"/></svg>Read the verification write-up <b>8f57404</b></a>
+    </div>
   </section>
 </main>
-<script src="swap-data.js"></script>
-<script src="swap.js"></script>
+<footer><div class="wrap"><a class="brand" href="#overview"><img alt="" src="mark.svg" width="26" height="30">Proteus</a>
+  <span>Designed for <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street’s Protocol Emulator ASIC Competition</a></span>
+  <a href="https://github.com/MikeKovetsky/proteus/tree/main/examples/blind_swap">Reproduce the swap</a></div></footer>
+<dialog id="inspector" aria-labelledby="layout-title">
+  <div class="film-head"><h2 id="layout-title">Routed die <span>IHP 130 nm</span></h2><button aria-label="Close layout" id="close-layout"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button></div>
+  <div class="layout-image"><img alt="Routed Proteus floorplan with two SRAM banks and control logic." id="layout-full"></div>
+  <p>The two large rectangles are the memory banks. Each holds half of every program row. This image comes from the physical design files. The package in the introduction is an illustration.</p>
+  <div class="meta"><button id="zoom" aria-pressed="false">Zoom in</button><a href="https://github.com/MikeKovetsky/proteus/actions/runs/49428359721">View layout run on GitHub</a></div>
+</dialog>
 </body>
 </html>

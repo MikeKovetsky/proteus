@@ -2,175 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#080c12">
-<title>Proteus — Race · Can you cancel in time?</title>
-<meta name="description" content="Can you cancel a 100-share order before it goes through? Watch two simulated chips settle the race, then change a single rule and try again.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proteus · One chip. Many identities.</title>
+<meta name="description" content="A programmable chip designed to stand in for another device. Watch a simulated swap, flip one bit in the replacement, and see what the controller reads.">
+<meta property="og:title" content="Proteus · One chip. Many identities.">
+<meta property="og:description" content="Can a controller tell we swapped its chip? Watch the experiment and change one bit.">
+<meta property="og:image" content="https://proteus-trading-floor.mkovetsky.chatgpt.site/proteus.webp">
+<meta name="theme-color" content="#070707">
 <link rel="icon" href="mark.svg">
-<link rel="preload" href="lib/geist.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./guide.css">
-<link rel="stylesheet" href="./modes.css">
+<link rel="canonical" href="https://proteus-trading-floor.mkovetsky.chatgpt.site/swap">
+<style>body{background:#070707;color:#fff;font:18px system-ui}a{color:inherit}</style>
+<script>
+  // Preserve the original trading floor's bookmarked manual controls.
+  const target = location.hash === '#explore' ? 'race' : 'swap';
+  const suffix = location.hostname.endsWith('.chatgpt.site') ? '' : '.html';
+  location.replace('./' + target + suffix + location.search + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=./swap.html"></noscript>
 </head>
-<body class="guided">
-<header>
-  <div class="brand"><img src="./mark.svg" alt="" width="34" height="36"><b>Proteus</b>
-    <div class="modes" aria-label="Experiments" role="group">
-      <a href="./" aria-current="page">Race</a><a href="./learn.html">Learn &amp; Replace</a>
-    </div>
-  </div>
-  <nav aria-label="Camera view">
-    <button data-view="overview" aria-pressed="true"><i data-i="box"></i>Overview</button>
-    <button data-view="racer" aria-pressed="false"><i data-i="chip"></i>Sender</button>
-    <button data-view="venue" aria-pressed="false"><i data-i="chip"></i>Exchange</button>
-    <button data-view="walk" aria-pressed="false"><i data-i="walk"></i>Walk</button>
-  </nav>
-  <div class="actions">
-    <button id="guide" title="How it works" aria-label="How it works"><i data-i="book"></i><span>How it works</span></button>
-    <button id="sound" class="icon" title="Enable sound" aria-label="Enable sound" aria-pressed="false"><i data-i="mute"></i></button>
-    <button id="full" class="icon" title="Fullscreen" aria-label="Fullscreen"><i data-i="expand"></i></button>
-  </div>
-</header>
-<main>
-<section id="stage" aria-label="Circuit viewer">
-  <canvas id="scene" aria-label="Interactive 3D model of two Proteus chips. Drag to orbit, scroll to zoom and select a gate to inspect it."></canvas>
-  <div class="shade"></div>
-  <div class="status"><span class="led"></span><span id="online">Loading chips</span><span class="statmeta">No real trades</span></div>
-  <button id="racer-tag" class="tag" data-view="racer" hidden><strong>Sender chip</strong><span>Sends both messages</span></button>
-  <button id="venue-tag" class="tag" data-view="venue" hidden><strong>Exchange chip</strong><span>Decides if you buy</span></button>
-  <aside id="role-note" aria-live="polite" hidden>
-    <button id="role-close" class="icon" aria-label="Close explanation"><i data-i="close"></i></button>
-    <b id="role-title"></b><p id="role-copy"></p>
-  </aside>
-  <div id="tools" aria-label="Camera controls">
-    <button class="icon" title="Zoom in" aria-label="Zoom in" id="zoom-in"><i data-i="plus"></i></button>
-    <button class="icon" title="Zoom out" aria-label="Zoom out" id="zoom-out"><i data-i="minus"></i></button>
-    <button class="icon" title="Reset camera" aria-label="Reset camera" id="home"><i data-i="frame"></i></button>
-  </div>
-  <div id="loading" role="status"><div class="spinner"></div>Powering up both chips…</div>
-  <div id="pad" hidden><button data-key="w">W</button><button data-key="a">A</button><button data-key="s">S</button><button data-key="d">D</button></div>
-  <aside id="inspector" hidden>
-    <button id="close-inspect" class="icon" aria-label="Close inspector"><i data-i="close"></i></button>
-    <div class="eyebrow" id="part-side"></div>
-    <strong id="part-name"></strong>
-    <div id="part-value" class="mono"></div>
-    <button id="flip" hidden>Switch tie priority</button>
-  </aside>
-  <div class="hints" id="hints"><span><i data-i="orbit"></i>Drag to orbit</span><span><i data-i="mouse"></i>Scroll to zoom</span><span><i data-i="pointer"></i>Select a cell</span></div>
-  <div class="clock"><i data-i="wave"></i><span><span id="decision-label" hidden>Decision · </span><span id="sim-clock">Tick 0</span></span></div>
-  <div id="race-banner" hidden></div>
-  <div id="progress"></div>
-</section>
-<section id="story" class="console" aria-label="Guided race">
-  <div class="story-main">
-    <div class="story-head">
-      <div class="eyebrow"><i data-i="book"></i><span id="chapter">4-step demo</span><span id="steps" aria-hidden="true"><b></b><b></b><b></b><b></b></span></div>
-      <a class="next-lab" href="./learn.html" hidden>Learn &amp; Replace</a>
-      <button id="skip"><i data-i="sliders"></i>Try the controls</button>
-    </div>
-    <div id="narration" aria-live="polite" aria-atomic="true">
-      <h1 id="question">Can you cancel in time?</h1>
-      <p id="explain">You try to cancel a <b>100-share order</b> just as a seller appears. Two Proteus chips act it out. The <b class="sender">orange Sender</b> sends both messages. The <b class="exchange">blue Exchange</b> decides if you buy.</p>
-    </div>
-    <div class="story-actions">
-      <button class="primary" id="advance" disabled><i data-i="play"></i><span>Watch the first race</span></button>
-      <button id="again" hidden><i data-i="reset"></i>Watch again</button>
-      <button id="back" hidden>Back</button>
-    </div>
-  </div>
-  <div class="story-visual">
-    <div id="roles">
-      <button data-view="racer" class="role sender">
-        <i data-die></i><span><b>Sender chip <small>Racer program</small></b><span>You set the time between “Seller found” and “Cancel my order.”</span></span>
-      </button>
-      <button data-view="venue" class="role exchange">
-        <i data-die></i><span><b>Exchange chip <small>Venue program</small></b><span>Buys if the seller is first. Cancels if you’re first. A rule breaks ties.</span></span>
-      </button>
-    </div>
-    <div id="arrivals" hidden>
-      <div class="head"><h2 id="arrival-title">Arrival times</h2><span id="tick-label">1 tick = one clock step</span></div>
-      <div class="lane" id="match-lane"><span>Seller found</span><div><b></b></div><output>Waiting</output></div>
-      <div class="lane" id="cancel-lane"><span>You cancel</span><div><b></b></div><output>Waiting</output></div>
-      <div class="rule"><i data-i="chip"></i><span id="rule"></span><button class="detail-trace" data-trace>See signals</button></div>
-    </div>
-    <div id="receipts" hidden>
-      <div class="head"><h2>What each program reports</h2><button class="detail-trace" data-trace>See signals</button></div>
-      <div class="receipt"><strong></strong><span><b>Careful reader</b> Counts the purchase once.</span></div>
-      <div class="receipt"><strong></strong><span><b>Assumes cancel</b> Misreads #4 as a cancellation.</span></div>
-      <div class="receipt"><strong></strong><span><b>Counts repeats</b> Counts both copies as purchases.</span></div>
-    </div>
-  </div>
-</section>
-<section class="console" id="sandbox" aria-label="Trade simulator" hidden>
-  <div class="controls">
-    <div class="head"><h1><i data-i="sliders"></i>Race controls</h1><button id="tour"><i data-i="book"></i><span>Guided demo</span></button><button id="reset"><i data-i="reset"></i>Reset</button></div>
-    <div class="settings">
-      <div>
-        <div class="label"><button data-help="priority">Tie rule</button> <button class="row" id="row" title="Inspect the tie rule in the exchange’s memory">Row 15</button></div>
-        <div class="seg"><button id="fill" aria-pressed="true">Buy</button><button id="cancel" aria-pressed="false">Cancel</button></div>
-      </div>
-      <div>
-        <div class="label"><button data-help="timing">Cancel timing</button></div>
-        <div class="offset">
-          <button id="minus" class="icon" aria-label="Cancel one tick earlier"><i data-i="minus"></i></button>
-          <div><output id="value" for="offset">0</output> <small id="unit">ticks</small></div>
-          <button id="plus" class="icon" aria-label="Cancel one tick later"><i data-i="plus"></i></button>
-          <input type="range" min="-16" max="16" value="0" id="offset" aria-label="Cancel timing in ticks">
-        </div>
-      </div>
-      <div class="repeat"><div class="label"><button id="repeat-label" data-help="repeat">Repeat reply</button></div><button id="replay" role="switch" aria-checked="true" aria-labelledby="repeat-label"><b></b></button></div>
-    </div>
-    <div class="watch">
-      <p>Each change runs a new race.</p>
-      <button id="run" class="primary" disabled><i data-i="play"></i><span>Watch in slow motion</span><kbd>Space</kbd></button>
-    </div>
-  </div>
-  <div class="outcome">
-    <div class="head"><h2><i data-i="receipt"></i>Order <span>#07</span><small>Buy 100 shares</small></h2><button id="trace" data-trace disabled><i data-i="wave"></i>View trace</button></div>
-    <div id="result" aria-live="polite"><strong id="verdict">Loading</strong><span id="why">Programming the chips…</span></div>
-    <div class="reports">
-      <h3 id="ledger-title">Three programs read the same replies</h3>
-      <div class="ledgers" role="group" aria-labelledby="ledger-title">
-        <button data-help="careful"><span class="label">Careful reader</span><span class="total"><b>–</b><i></i></span></button>
-        <button data-help="assumes"><span class="label">Assumes cancel</span><span class="total"><b>–</b><i></i></span></button>
-        <button data-help="counts"><span class="label">Counts repeats</span><span class="total"><b>–</b><i></i></span></button>
-      </div>
-    </div>
-  </div>
-</section>
-</main>
-<aside id="tooltip" role="tooltip" hidden></aside>
-<dialog id="instructions" aria-labelledby="how-title">
-  <div class="head"><div class="eyebrow">Proteus / Field guide</div><button class="icon" data-close aria-label="Close guide"><i data-i="close"></i></button></div>
-  <h2 id="how-title">How does this work?</h2>
-  <p>You’re trying to cancel a simulated order to buy 100 shares. The two chips run different programs on the same Proteus design.</p>
-  <div id="questions">
-    <details open><summary>What are the two chips doing?</summary><p>The orange <b>Sender</b> (called the Racer in the code) acts out both sides of the race. It sends a seller match and your request to cancel. The blue <b>Exchange</b> (the Venue in the code) reads them and reports whether you bought the shares. The chips are connected by the lines in the middle.</p></details>
-    <details><summary>What is a tick?</summary><p>It’s one step of the chip’s clock. At the design speed of 60 million ticks per second, one tick lasts about 16.7 nanoseconds. We slow it down so you can watch. Tick 0 is when the exchange is ready. It takes four ticks to report a decision after the first message arrives.</p></details>
-    <details><summary>What happens in a tie?</summary><p>The exchange looks up a rule in memory row 15. “Buy” means the trade goes through. “Cancel” means you get out in time. Only five bits change between the two programs, and the rule only matters when both messages arrive on the same tick.</p></details>
-    <details><summary>Why are there three share counts?</summary><p>Three programs read the same reply. The careful reader checks what each message says and ignores copies. Another assumes message #4 always means the cancellation worked. The third counts a repeated purchase confirmation twice. Repeating a reply never creates another trade.</p></details>
-    <details><summary>What can I inspect?</summary><p>Pick a chip to zoom in. Each little column is a gate or register. Tap one to see its electrical output, 0 or 1. The strips along the edges hold program memory. Open the signal trace to choose a tick, then inspect the chips at that moment.</p></details>
-    <details><summary>Is it really running?</summary><p>Yes. Each run loads two simulated chips in your browser. Each has 6,311 logic gates, 2,114 registers and two memory banks. The 3D layout groups components for inspection. All orders are fictional and no money changes hands.</p></details>
-  </div>
-  <div class="foot"><a href="https://github.com/MikeKovetsky/proteus" rel="noreferrer" target="_blank">Chip source code</a><button class="primary" data-tour>Start guided demo</button></div>
-</dialog>
-<dialog id="trace-panel" aria-labelledby="trace-title">
-  <div class="head"><div class="eyebrow">Order #07 / Capture</div><button class="icon" data-close aria-label="Close trace"><i data-i="close"></i></button></div>
-  <h2 id="trace-title">Signal trace</h2><p id="trace-summary"></p>
-  <p class="detail">A high line means the signal is on. The exchange is ready at tick 0. Negative ticks show what happened before that. Drag to inspect a tick.</p>
-  <div class="wave-area"><div id="waves"></div>
-  <label for="scrub">Inspect tick <output id="tick"></output></label>
-  <input id="scrub" type="range" min="0" max="64" value="36" step="1">
-  </div>
-  <h3>What the exchange sent</h3>
-  <table class="replies"><thead><tr><th>Tick</th><th>Reply</th><th>What it means</th></tr></thead><tbody id="events"></tbody></table>
-  <details id="raw">
-    <summary>How to read the original bytes</summary>
-    <p>Each reply travels over pin P7 as four bytes. The columns show the reply number, action, order number and quantity in hexadecimal.</p>
-    <table aria-label="Original UART bytes on pin P7"><thead><tr><th>Tick</th><th>Reply</th><th>Action</th><th>Order</th><th>Qty</th></tr></thead><tbody id="bytes"></tbody></table>
-    <p id="byte-example"></p>
-  </details>
-  <div class="foot"><button id="save-trace"><i data-i="download"></i>Export CSV</button><button class="secondary" data-close>Inspect in 3D</button></div>
-</dialog>
-<script type="module" src="./app.mjs"></script>
-</body></html>
+<body><a href="./swap.html">Proteus</a> · <a href="./race.html">Race</a> · <a href="./learn.html">Learn &amp; Replace</a></body>
+</html>

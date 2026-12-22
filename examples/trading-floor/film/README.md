@@ -151,7 +151,7 @@ slower timing for the explanation. The narration is synthetic.
 
 | Time | Experiment | What to watch |
 |---|---|---|
-| 0:00 | [Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/) | Two Proteus chips run different programs. Both requests arrive on tick 32. Changing the tie rule in row 15 switches the purchase from 100 shares to zero. |
+| 0:00 | [Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/race) | Two Proteus chips run different programs. Both requests arrive on tick 32. Changing the tie rule in row 15 switches the purchase from 100 shares to zero. |
 | 0:41 | [Learn & Replace](https://proteus-trading-floor.mkovetsky.chatgpt.site/learn) | The blue chip receives replies. The browser learns six responses for each of 16 states and loads the receiver with a 261-row program. |
 | 1:21 | Replacement | The original goes offline. A second Proteus sends the inputs. The browser compares four signals with the recordings for 240 ticks per test, once per rule. |
 | 1:45 | Fault and repair | Try Order 1 with cancellation five ticks late on the default exchange. One bit in row 201 changes 40 shares to 50. The first signal differs at tick 59. Restoring the bit restores the match. |
