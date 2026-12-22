@@ -37,18 +37,20 @@ progress on the way.
 | 128 with nothing fully hidden | 127 | 127 |
 | 32 with a hidden sequence | 0 | **32** |
 
-Watch one SPI and one I²C copy get caught and corrected. It takes about
-three minutes.
+The software refused one device. Two correct copies left no room for the
+comparison, so they were never checked beside the original.
+
+Watch one SPI and one I²C copy get caught and corrected. It takes a few
+minutes.
 
 ```sh
 source ~/oss-cad-suite/environment
 LEARN_JOBS=2 python3 -m learn shadow
 ```
 
-The limit is just as important. In this run the controller opened the locked
-page in 2.5% of its turns. If it never does, the copy stays wrong and nothing
-is flagged. [How it works, the full results
-and what they cannot show](WRITEUP.md#2-how-do-we-know-the-copy-is-right).
+The limit is just as important. Our simulated controller did open the locked
+page. If a real one never does, the copy stays wrong and nothing is flagged.
+[How it works, the full results and what they cannot show](WRITEUP.md#2-how-do-we-know-the-copy-is-right).
 
 ## The swap
 
@@ -71,7 +73,7 @@ same program gave the same answers on the [gates of the routed layout](examples/
 For a fresh random secret, run `python3 -m learn.challenge`.
 The [blind swap guide](examples/blind_swap/) explains the sealed receipt.
 
-## Protocols it wasn't built for
+## What else it can be programmed to do
 
 * **[SpanRail](examples/spanrail/).** An isolated AI session invented a
   conveyor protocol and sealed its tests. A hand-written program with a
@@ -80,8 +82,9 @@ The [blind swap guide](examples/blind_swap/) explains the sealed receipt.
   recovers the rules of a small trading venue. A cancel that arrives one
   60 MHz clock later changes the purchase from 40 to 80 shares, and the
   replacement matched all 12,890 event bytes.
-* **[Program library](bakeoff/cand_table/programs/).** UART, SPI, I²C,
-  1-Wire, PS/2, WS2812B, low-speed USB and 10BASE-T.
+* **[Program library](bakeoff/cand_table/programs/).** The protocols we chose
+  the design on: UART, SPI, I²C, 1-Wire, PS/2, WS2812B, low-speed USB and
+  10BASE-T.
 
 ## Why it fits
 

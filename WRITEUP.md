@@ -17,15 +17,18 @@ Proteus works through that in three steps.
 3. **Swap.** The original comes out. The controller keeps its code and its
    clock, and Proteus answers alone.
 
-Asking cannot find everything. We drew 160 devices at random. In 32 of them
-a page stays locked until the controller sends the right sequence, and
-nothing on the way shows progress. Here is how many copies matched their
+Asking cannot find everything. We drew 160 simulated devices at random. In
+32 of them a page stays locked until the controller sends the right sequence,
+and nothing on the way shows progress. Here is how many copies matched their
 device in every state it can reach.
 
 | Devices | After asking | After working beside |
 |---|---:|---:|
 | 128 with nothing fully hidden | 127 | 127 |
 | 32 with a hidden sequence | 0 | **32** |
+
+The software refused to copy one device. Two correct copies left no room in
+the chip for the comparison, so they were never checked beside the original.
 
 [Section 2](#2-how-do-we-know-the-copy-is-right) explains the test and what
 it cannot show. [Watch the one-minute swap](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
@@ -37,14 +40,15 @@ run on a board or on silicon.
 
 ## What is new, and what we built on
 
-**New, as far as we could find.** One small chip questions a device, runs
+**New, as far as we could find.** One small chip, with learning software on
+its host, questions a device, runs
 the learned copy against the original on the same clock edges, and then
 takes its place. It flags a wrong answer by itself, in the transaction where
 it happens, and sends the host the conversation that led there. The copy and
 its monitors are ordinary programs sharing the same 512 rows. The circuit
 has no block for this and did not change. On December 21, 2026 we searched
-for papers and read the front pages of 19 public competition entries, and
-found no chip that does this. That search was limited.
+for papers and read the front pages of the public competition entries we
+could find, and saw no chip that does this. That search was limited.
 
 **The ideas we built on.**
 
@@ -63,8 +67,9 @@ found no chip that does this. That search was limited.
   at Philips (2016) and compared the two.
 * Other entries also chose state machines over instructions, among them
   [TejasDasa's](https://github.com/TejasDasa/protocol-emulator-asic) and [Ken Pettit's PRISM](https://github.com/kdp1965/ihp-um-janestreet-prism).
-  Our SRAM placement, power stripes and antenna diodes follow
-  [Pettit's published recipe](https://kdp1965.github.io/ihp-um-janestreet-prism/ihp_sram_macro.html).
+  Our power-stripe script is Pettit's, unchanged. The antenna-diode script is
+  his with small changes, and the SRAM placement follows
+  [his recipe](https://kdp1965.github.io/ihp-um-janestreet-prism/ihp_sram_macro.html).
 
 ## 1. Why a state table
 
@@ -99,7 +104,8 @@ goes back to the memories. The compiler aligns and sometimes duplicates rows
 to make the branch cheap. A 16-rule masked byte classifier handles wider
 dispatches in the same clock budget. One busy machine gets all 60 million
 turns per second. Four share the port at 15 million each. A large decision
-tree can run out of rows. A fast program can run out of turns.
+tree can run out of rows. A fast program can run out of turns. Section 2
+uses this sharing to run a copy and its checker together.
 
 The [architecture](docs/architecture.md) explains the feedback path. The
 [programming guide](docs/programming.md) works through a complete UART and
@@ -115,11 +121,11 @@ budget runs out. The lab keeps the device and its answers out of reach.
 The obvious next step is to swap the copy in and see. In a real machine that
 is a late way to find a mistake. So first we run both.
 
-The copy is the same learned model that would replace the device. We change
-where its answers go, which is pin P5, wired to nothing. The remaining turns
-watch.
+The copy is the learned model with one change. It answers on pin P5, which is
+wired to nothing. The programs on the chip take turns on its clock. The copy
+uses some of the turns and the monitors use the rest.
 
-| Machine on the chip | SPI | I²C |
+| Program on the chip | SPI | I²C |
 |---|---|---|
 | The copy, answering on P5 | 1 of 3 turns | 1 of 2 turns |
 | Compare P5 with the device's answer as the clock rises | 1 of 3 | 1 of 2, one machine does both |
@@ -152,8 +158,15 @@ exhaustive comparison of every reachable state then finds no difference.
 
 We committed the code first. The hash of [that commit](https://github.com/MikeKovetsky/proteus/commit/1bbfed363802cf09d7fc68a01b92e0fe139d3bff)
 then seeded 160 devices from ten families, so we could not pick easy ones.
-A controller that knows each device's manual used it, and opened the locked
-part in 2.5% of its turns.
+A simulated controller that knows each device's manual used it. Each time it
+chose its next action, it had a 2.5% chance of opening the locked page. Over
+1,000 transactions it was almost certain to get there. So the run tests
+whether a mistake is caught and repaired, not how often real devices hide one.
+
+**Exact** is a strict word here. It means that the replacement program, on
+RTL, matched the device in every state it can reach, for every byte and a
+reset, at 2.5 MHz SPI or 400 kHz I²C. The checker reads the simulated
+device's own state table. Nobody has that for a real chip.
 
 | Family, 16 devices each | Exact after asking | Exact after working beside | Refused |
 |---|---:|---:|---:|
@@ -181,17 +194,11 @@ Over those runs:
 * One device was refused. It needs a decision that is too slow for 400 kHz,
   so the software wrote no program.
 
-**Exact** is a strict word here. The checker takes the replacement program on
-RTL and compares it with the device in every state it can reach, for every
-byte and a reset, at one bus speed. It does not cover cut-off bytes, jitter,
-or another device on the same wires.
-
-An [earlier run](https://github.com/MikeKovetsky/proteus/commit/17721619af16e29a5668bd8f68fb2cabeb623ceb)
-on 160 other devices also corrected all 32 hidden ones. A review then found
-that the host could hand the learner the wrong conversation after a device
-reset. We fixed that, added the reviewer's cases to the tests, and drew new
-devices from the new commit. The table shows the second run. Both sets of
-[rows](learn/results/) are public. To repeat it:
+Two [other draws](learn/results/) came first. One, on code that a review then
+corrected, also repaired all 32 hidden devices. Of the ordinary 128 it copied
+124 and refused 4. The other tested only the questions and copied 123 of 128.
+The draw above came after the fixes and happens to have the fewest refusals.
+To repeat it:
 
 ```sh
 LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe139d3bff
@@ -200,8 +207,8 @@ LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe1
 **On the routed gates.** We recorded every pin of the chip while the first and
 the corrected copies of the same two devices worked beside them. Then we [fed
 those inputs](test/learn/check_gates.py) to the [netlist from the layout](#routed-checks-on-the-revised-core).
-Every output matched on all 1,101,924 clocks, including the flag and the
-answers on P5. This checks what the gates compute, without wire delays.
+Every output [matched on all 1,101,924 clocks](learn/results/shadow-gates.txt),
+including the flag and the answers on P5. This checks what the gates compute, without wire delays.
 
 ### What this cannot show
 
@@ -209,24 +216,29 @@ answers on P5. This checks what the gates compute, without wire delays.
 does. If it never opens the locked page, the copy stays wrong and nothing is
 flagged. How often it does decides everything.
 
-| Controller opens the locked page in | Chance that 1,000 turns never do |
+| Chance of opening the page at each action | Never opened in 1,000 actions |
 |---|---:|
-| 2.5% of its turns, as in our run | under 0.1% |
+| 2.5%, as in our run | under 0.1% |
 | 0.5% | 0.7% |
 | 0.2% | 14% |
 | 0.1% | 37% |
 
-* **We designed the ten families,** and improved the learner on earlier
-  draws from them. A device outside them may be refused, or copied wrongly
-  in a way that only its own traffic would show.
+* **We wrote the devices, the controller and the checker.** The learner was
+  improved on earlier draws from the same ten families. A device outside them
+  may be refused, or copied wrongly in a way only its own traffic would show.
+* **Every edge here lands on a clock of the chip.** On a board the controller
+  has its own clock. The first physical run has to show that the comparison
+  still samples both answers at the right moment.
+* **Exact leaves things out.** It does not cover cut-off bytes, or another
+  device on the same wires.
 * **The device needs a reset on P4** that always returns it to the same
   state. A conversation counts only from the last reset, up to 4,096 bus
   events. A mistake after a longer one is flagged but cannot be replayed.
 * **Correcting a copy takes the device out of service,** for 3 to 14 seconds
   of chip time in this run. Questions can also write to it.
-* **The host has to keep up while recording.** At 2 MHz that is about 2 µs a
-  byte. If it falls behind, the chip says so and the recording is dropped.
-  The controller never notices.
+* **The host has to keep up while recording.** At 2 MHz the chip sends it two
+  bytes every 4 µs. If it falls behind, the chip says so and the recording is
+  dropped. The controller never notices.
 * **On I²C the original must be the only target,** because nothing on the
   wires says who acknowledged.
 * **The replacement is compiled again** from the same model, without the
@@ -235,9 +247,10 @@ flagged. How often it does decides everything.
 
 ## 3. Can the controller tell we swapped its peripheral?
 
-This is the last step on its own, with a secret we did not know. A referee
-chooses a device and records a salted commitment. We freeze the recovered
-model, program and evidence before revealing the secret.
+This is the last step on its own. The learner never sees the secret. In the
+public runs below we chose it, and anyone can act as referee with a new one.
+The referee picks a device and records a salted commitment. We freeze the
+recovered model, program and evidence before the secret is revealed.
 A reviewer can keep the receipt digest and replay the hardware comparison.
 
 ```sh
@@ -261,44 +274,16 @@ failure on transaction five in both circuits. These are functional
 simulations. [Static timing](#routed-checks-on-the-revised-core) uses
 extracted wiring delays from that layout.
 
-On the [original public card](examples/blind_swap/example.json), send `0F`, `30`
-and `96` under three separate chip selects. Send `83` followed by eight dummy
-bytes under the next select. The reply is `FF` followed by `PROTEUS!`.
-Try the same read again and every byte is `FF`. Sixteen read opcodes work.
-The host found the aliases, the path to the unlocked mode and the destructive
-read. The compiled image runs without the learner.
+The [blind swap guide](examples/blind_swap/) has a second public card, whose
+message is `PROTEUS!`. On it, two routes led to the same 901 bytes. The fast
+profile spent 3,328 queries and assumes that reads visible at reset tell all
+persistent modes apart. The general learner spent 64,389 and also handles a
+difference that only a later transaction shows. In both runs, removing the
+target or flipping one image bit made the controller fail.
 
-Two routes led to the same **901 bytes**. The fast profile spent 3,328 queries
-and assumed that reads visible at reset distinguish all persistent modes,
-with at most eight response bytes and constant padding. The general byte
-learner spent 64,389 queries. It also works when a later transaction is
-needed to distinguish two histories. Both rely on reset and a finite search
-budget. A device can hide behavior beyond the explored sequences.
-
-We tested every opcode in every persistent mode. We also walked the reachable
-product of the fixture and RTL replacement at the chosen 6 MHz phase.
-That reached 809 pairs and checked 206,674 transitions and resets. Removing
-the target failed the replay. Flipping one image bit changed the first
-message byte from `50` to `51` hex. The controller caught it on transaction 5.
-
-### A second controller and a real timing limit
-
-Run `LEARN_JOBS=2 python3 -m learn swap` for a [separate flash experiment](learn/).
-The shipped SPI controller sends `06`, then `5E`, then reads `05 00`. The
-hidden mode answers `FF 80`. The learned 51-state model took 204 rows and
-eight classifier rules at 5 MHz. All 29 scripted transactions matched after
-the swap. Three negative controls failed as intended. Another build passed
-at 6 MHz. The 10 MHz comparison fails. Our I²C replacements run at 400 kHz.
-
-The latest SPI clone handles a reset while selected, even if SCK stops.
-`guard_c` forces logical CS inactive until reset and CS are both released.
-We swept reset offsets through a byte with the clock stopped and running.
-Testing shorter gaps exposed a second constraint. Six deselected clocks
-and five clocks from selection to the first rising edge could leave MISO
-floating on the first bit. The [image's timing contract](learn/#reset-and-timing)
-now covers the entire frame. At 60 MHz the public clone needs two clocks
-after the last SCK fall, ten deselected and ten from selection to the
-first rising edge. Bytes under one selection still run at 6 MHz.
+A [separate flash experiment](learn/#replace-the-flash) uses another
+controller. The 204-row copy matches at 5 MHz and fails at 10 MHz, where it
+is too slow. The [timing contract](learn/#reset-and-timing) lists the limits.
 
 ## 4. Verification
 
@@ -333,8 +318,8 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 | I2C direct and repeated-START reads | 4/4 | `make -C test i2c-commands` |
 | Historical v1 gap suite | 4/5, conflicting I2C command | `cd test && make -B COCOTB_TEST_MODULES=known_gaps` |
 | Independent UART, SPI and I2C oracles | 6/6 | `cd test/oracle && make -B` |
-| Learner, shadow mode and replacement, 2026-12-22 | 115/115, including 15 shadow tests, 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
-| [Shadow mode](learn/) on 160 devices seeded from 1bbfed3, 2026-12-22 | 127/160 exact after asking and 159/160 after working beside, 1 refused, 0 wrong. 32/32 mistakes flagged in their transaction over 158,422 transactions. Shadow mode also matched RTL on the routed netlist for 1,101,924 clocks | `LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe139d3bff` |
+| Learner, shadow mode and replacement, 2026-12-21 | 115/115, including 15 shadow tests, 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
+| [Shadow mode](learn/) on 160 devices seeded from 1bbfed3, 2026-12-21 | 127/160 exact after asking and 159/160 after working beside, 1 refused, 0 wrong. 32/32 mistakes flagged in their transaction over 158,422 transactions. Shadow mode also matched RTL on the routed netlist for 1,101,924 clocks | `LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe139d3bff` |
 | Public blind SPI rehearsal | 3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected | `LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive` |
 | [SpanRail](examples/spanrail/) with synchronous host, 2026-12-13 | 36/36 public tests covering 99 pin traces over 26,063,779 ticks. [73/73 sealed traces on the first run](examples/spanrail/results/result.json) using the RTL and compiler at `60922cf` | `LEARN_JOBS=2 make -C examples/spanrail test`<br>`python3 -m examples.spanrail.verify` |
 | Lockstep and mutation | 324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression | `make -C test mutants` |
@@ -417,7 +402,7 @@ text. Run the listed commands to reproduce the measurements.
   rates through 3 Mbaud, SPI controller modes 0–3, mode 0 targets, 1-Wire,
   PS/2 receive and WS2812B transmit.
 
-## 5. What happened on protocols it wasn't built for?
+## 5. What else can it be programmed to do?
 
 **A conveyor we did not design.** An isolated GPT-6.3 Astra session chose a
 peripheral and froze its grader before the implementation team saw the
@@ -441,10 +426,11 @@ Moving a cancel by one 60 MHz clock changes the purchase from 40 to 80
 shares, and the replacement reproduces that. The example's guide has the
 method, the client faults it finds and the limits.
 
-**More programs.** The [library](docs/info.md#the-programs) covers UART up to
-3 Mbaud, SPI modes 0–3, I²C, 1-Wire, PS/2, WS2812B, low-speed USB and
-10BASE-T. The [examples folder](examples/) holds side projects, including a
-Star Battle solver and a playable exchange in Minecraft.
+**The protocols we did design around.** We chose the architecture on UART,
+SPI, I²C, 1-Wire, PS/2, WS2812B, low-speed USB and 10BASE-T. The
+[library](docs/info.md#the-programs) has a program for each. The
+[examples folder](examples/) also holds side projects, including a Star
+Battle solver and a playable exchange in Minecraft.
 
 ### What would make the evidence stronger?
 

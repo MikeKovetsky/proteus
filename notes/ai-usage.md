@@ -929,7 +929,12 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     new and what earlier work it builds on, explained the power-grid warnings
     in the layout report and moved the side projects to one table row. It
     also corrected the repository's GitHub description, which credited a
-    scored loop that was never built. Mike has not reviewed the text yet.
+    scored loop that was never built. A fresh Claude agent then read it as a
+    judge and checked each number. The run's figures recomputed exactly. It
+    found a secret described as unknown that we had chosen, credit to Ken
+    Pettit that was too small, two earlier draws not mentioned and protocols
+    listed as new that the design was chosen on. All are corrected. Mike has
+    not reviewed the text yet.
 
 90. **A newer LibreLane, 21 December 2026.** Tiny Tapeout's default moved to
     3.1.0rc1, which failed this layout with 488 routing violations. Claude Code

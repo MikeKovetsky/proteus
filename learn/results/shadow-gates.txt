@@ -1,0 +1,7 @@
+netlist SHA-256 5b52653f5f7622b25feae4bbb13b7a913aced947e75de1081148b1dd3d41cbd6
+one inverted answer on P5 is noticed
+spi untraced, copy 1: caught in transaction 11, 11 transactions, 17060 clocks equal on every output
+spi untraced, copy 2: quiet, 36 transactions, 49943 clocks equal on every output
+i2c untraced, copy 1: caught in transaction 87, 87 transactions, 456218 clocks equal on every output
+i2c untraced, copy 2: quiet, 112 transactions, 578703 clocks equal on every output
+PASS 1101924 clocks

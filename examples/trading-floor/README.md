@@ -15,6 +15,10 @@ cells and the insides of the standard cells. To rebuild [its data](dist/chip-dat
 download the [published layout](https://mikekovetsky.github.io/proteus/tinytapeout.oas),
 install `klayout` with pip and run [`chip_boxes.py`](chip_boxes.py) on the file.
 
+The side-by-side table replays one recorded RTL run of [shadow mode](../../learn/).
+[`beside_data.py`](beside_data.py) reads both answers from the pins and writes
+`dist/beside-data.js`. Run it with `--check` to compare a fresh run with the file.
+
 [Race](https://proteus-trading-floor.mkovetsky.chatgpt.site/race) and
 [Learn & Replace](https://proteus-trading-floor.mkovetsky.chatgpt.site/learn)
 run digital circuits in your browser. Both use simulated orders. The site
