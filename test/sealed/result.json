@@ -1,0 +1,97 @@
+{
+  "passed": 9,
+  "total": 9,
+  "scenarios": [
+    {
+      "scenario": "can_tx_hostcrc",
+      "status": "pass",
+      "reason": "",
+      "bytes": 259,
+      "sha256": "be1603c8fa776ddd15568d0515439741778f02218f99fb7878897eeabd5afc9e",
+      "cycles": 153216
+    },
+    {
+      "scenario": "can_tx",
+      "status": "pass",
+      "reason": "",
+      "bytes": 491,
+      "sha256": "23cda10581eeac51ce6724e74ed460192405e88002e4df21acfb0c9a01241330",
+      "cycles": 150000
+    },
+    {
+      "scenario": "can_rx",
+      "status": "pass",
+      "reason": "",
+      "bytes": 435,
+      "sha256": "f11200e45e43f3972e8a1582f0cc3a8cb742cca26ff85568e1436d88a0af76da",
+      "cycles": 278675
+    },
+    {
+      "scenario": "jtag_idcode",
+      "status": "pass",
+      "reason": "",
+      "bytes": 227,
+      "sha256": "933931f66376e52cbdd16c1099a57884af4301fcd0f3805172e55fcf7e44fc61",
+      "cycles": 52608
+    },
+    {
+      "scenario": "jtag_scan",
+      "status": "pass",
+      "reason": "",
+      "bytes": 459,
+      "sha256": "0948b59fb6df7b26f9421da54502bf6993ad495009c6d13f3d0971534d808df6",
+      "cycles": 73280
+    },
+    {
+      "scenario": "swd_dpidr",
+      "status": "pass",
+      "reason": "",
+      "bytes": 459,
+      "sha256": "827e7f70fed1d228f891a648f08b0c21280558cfca000a1a33e76425ea3dec3c",
+      "cycles": 117104
+    },
+    {
+      "scenario": "swd_write_hostparity",
+      "status": "pass",
+      "reason": "",
+      "bytes": 371,
+      "sha256": "f4b877745a006ab081eaa491d8e761faf9c6e0aff9a6e5dc3f43c5ae8ed7ad19",
+      "cycles": 48816
+    },
+    {
+      "scenario": "swd_write",
+      "status": "pass",
+      "reason": "",
+      "bytes": 379,
+      "sha256": "e8d8dba57fd10e755fb83ce8619472d5240e97334aad075da839b4c16ab69299",
+      "cycles": 48720
+    },
+    {
+      "scenario": "swd_read",
+      "status": "pass",
+      "reason": "",
+      "bytes": 363,
+      "sha256": "9739d14ab4110ec5f907c3fa81edf426f2c92bd35222ca0aa4e9b54c971f0e32",
+      "cycles": 65360
+    }
+  ],
+  "sheet_sha256": "2a714c0f03f9e8b1b8db5b1e17a2f36ba6779d4f7a57325465eb0697421d5136",
+  "benches": {
+    "run.py": "3fce1143ee3123c93830f671b6961a0c4524ef947da7b3ff7a9f7f0a005f860c",
+    "sealed/__init__.py": "a20baf9f10486365342167d29fb333244b248c5188fcf2681047b4699dcb4cd6",
+    "sealed/can.py": "2bd246e372a5964fc5c45665a8ced83143ce0e853880c3770121c7447d9fbebd",
+    "sealed/codec.py": "9011de766ff6186385fd70fa8e5d0538e4e9a835546649f06b4f08552ed508af",
+    "sealed/common.py": "9abd96b85eb7002dcf319f710a15e01b21907fb74165e5e8116363d14d3515d0",
+    "sealed/fakes.py": "97345b9506f6fd82967267da8de46a05e842fdfae6338065d83de503fab287e8",
+    "sealed/jtag.py": "044598c16fe142af7116b56a3317db84a0f0c06636c20276b32b983fb785215d",
+    "sealed/swd.py": "a3d0154be721772fe0663b7de67cccf8dc6d93f166de4d2e44bee24ab1c70c75"
+  },
+  "judged_with": {
+    "bakeoff/cand_table/chip.py": "33032e0ad4d3c43ac1ce6069cf5955693b84de09aef145e616556ebc6d2ebc2a",
+    "bakeoff/cand_table/entry.py": "bc29feccba03c77c2e25ffdd5a94c5156e41cc3ab0d3c8ed3d136fb31c034d42",
+    "bakeoff/cand_table/compiler.py": "968082394d633e0c7f870ea20e629a9e9dbb684b082abeaec4b37c6bfc1e8cf4",
+    "bakeoff/harness/sim.py": "35b4bcd9a5bc8b8f96dc285d6e51aadd0a8b2874916c7aea9e2f5eb9699fd014",
+    "bakeoff/harness/chip.py": "8c9e2a59bf47ea09422271d2b0d14377599b95c7b88c116396dc1c31685ba9da",
+    "bakeoff/harness/stim.py": "8931e48ed80dede9735f57ebe061f134f3e530fcb11613e209a5395967024b6f"
+  }
+}

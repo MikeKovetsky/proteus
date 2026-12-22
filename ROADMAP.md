@@ -20,9 +20,9 @@ form was for updates only. The final entry form is still pending.
 - [ ] **Layout on LibreLane 3.1.0rc1.** Tiny Tapeout’s current default failed
   on two nets crossing an SRAM. Four fixes are ready to try in CI. The
   pinned 3.1.0.dev4 build still passes.
-- [ ] **CAN, JTAG and SWD from the docs alone.** The sealed scenarios are
-  written and reviewed. Mike accepts the scenario sheet, then a fresh
-  agent gets one scored run.
+- [x] **CAN, JTAG and SWD from the docs alone.** Three fresh agents passed
+  all nine hidden scenarios on the only scored run. [Results and
+  limits](test/sealed/).
 - [ ] **Mike reads the [write-up](WRITEUP.md)** and approves its claims and
   [AI disclosure](WRITEUP.md#6-how-we-used-ai).
 - [ ] **Boards.** Needed for the first physical result. See
@@ -94,7 +94,7 @@ and submits the entry. A fresh reader checks the explanation.
 | How do you know the copy is right? | [Shadow mode](learn/#let-the-copy-work-beside-the-original) · The copy runs beside the original, which keeps answering. The chip flags a difference in the transaction where it happens. The host corrects the copy from that conversation. |
 | Can the chip stand in for a device? | [Blind SPI swap](examples/blind_swap/) · Host software learns a constrained device through pin traffic. Once loaded, Proteus answers on its own. The controller catches a one-bit fault. |
 | Why does the hardware matter? | [Mystery Exchange](examples/mystery_exchange/) · Moving a cancel by one 60 MHz clock changes the purchase from 40 to 80 shares. The replacement matched 12,890 event bytes in simulation. |
-| Can it handle an unfamiliar protocol? | [SpanRail](examples/spanrail/#how-the-blind-run-was-kept-separate) · An isolated AI session designed the protocol. A hand-written program **with a synchronous host** passed 73/73 sealed traces on its first run. The public check verifies records and the rebuilt image. |
+| Can it handle an unfamiliar protocol? | [CAN, JTAG and SWD](test/sealed/) · Three fresh AI agents wrote them from the documentation alone. Nine of nine hidden scenarios passed on the only scored run, two of them with the host's help.<br>[SpanRail](examples/spanrail/#how-the-blind-run-was-kept-separate) · An isolated AI session designed the protocol. A hand-written program **with a synchronous host** passed 73/73 sealed traces on its first run. The public check verifies records and the rebuilt image. |
 
 ## Hardware in parallel · start when the boards arrive
 

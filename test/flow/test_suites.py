@@ -30,6 +30,7 @@ PYTHON_FAULTS = (
     (STUCK_CHIP, r"selfcheck: \d+ problems"),
     (ONE_BENCH_FAILS, r": [1-9]\d* of \d+ benches pass"),  # --strict must fail when only one does
     (STUCK_CHIP, r"uart_8e1: \d+ problems"),
+    (STUCK_CHIP, r"\n0 of 9 scenarios pass"),
 )
 
 # Stands in for Verilator: the program it "builds" exits with ON_RTL for the RTL, ON_FIRST_MUTANT for the first

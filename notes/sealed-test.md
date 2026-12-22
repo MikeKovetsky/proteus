@@ -36,3 +36,12 @@ leaves out arbitration, error frames and retries.
 | Instructions for CAN | `d634de7800b4d4507bee22b5e9d31231fcb2453a379fcd2e42040b0ac5313e93` |
 | Instructions for JTAG | `bf14f68d7fd3aa77aca2a87c7a6a3f5ceb47cf0d3797a67153106a757184cb1e` |
 | Instructions for SWD | `4398f5bb4440d455a830d4aa80ad7a2d070672644575a7dfdf706b5667bb398c` |
+
+## Result, added after the run
+
+**All nine passed on the only scored run, on 2026-12-22 at 09:26 Pacific.** That is 7 of 7 on the chip and 2 of 2 with
+the host's help. [The results, the checks behind them and what went wrong](../test/sealed/) are beside the test, with
+the benches and the programs. No bench was changed.
+
+The list of the nine images' hashes, made before the judge ran, has the SHA-256
+`2d5dff07d26751676c8e2f43e157de3a5452135f98ae7dc0401c47e78ab7cec5`.

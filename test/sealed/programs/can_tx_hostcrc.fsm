@@ -1,0 +1,28 @@
+machine tx
+    out   TX=P0
+    in    RX=P1, LAST=P0
+    order msb
+    const BIT  = 120
+    const TBIT = BIT - 2
+idle:   TX=1, wait rx0
+        N=pop0
+        wait rx0
+        S=pop0, K=8
+bit:    TX=d, T=TBIT
+        shift, K-=1, N-=1 => d & LAST: same | d: diff | LAST: diff | same
+diff:   J=4 => chk
+same:   J-=1
+chk:    => kz: refill
+run:    => jz: stuff
+end:    wait tz => nz: delim | bit
+refill: => nz: run
+        S=pop0, K=8 => run
+stuff:  wait tz
+        TX=toggle, T=TBIT
+        J=4 => end
+delim:  TX=1, hold BIT + 87
+        => RX: nack
+        R=0 => tail
+nack:   R=1
+tail:   hold 13*BIT - (BIT + 87) - 2
+        push2=R => idle

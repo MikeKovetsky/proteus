@@ -43,7 +43,8 @@ for field limits and compiler diagnostics.
    Rules run on the last turn. For n ≥ 2 they see the earlier updates.
 5. **Allow for the pads.** The default input path takes two clocks and the
    output register takes one. With one machine a gated `when` action answers
-   in three clocks. Branching to a pin-writing state takes four.
+   in three clocks. Branching to a pin-writing state takes four. A program
+   that reads back a pin it drives also sees the change three clocks later.
 6. **Keep waits repeatable.** Only pin operations can accompany `wait` or
    `halt`. Move a byte on a separate line so the wait cannot pop it twice.
 7. **Leave time for the CRC comparison.** The `crc` flag trails the LFSR by
@@ -255,6 +256,9 @@ It prints `[(0, 1), (19, 0), (540, 1), (1061, 0), (3666, 1), (4187, 0), (5229, 1
 clock 19, and every edge after it is a whole number of 521-clock bits later. 0x41 has two 1s, so the parity bit
 is 0: the line falls for bit 7 at 4187 and stays low through the parity bit until the stop bit at 19 + 10 x 521.
 
+Pins that nobody drives are pulled high. For a line that rests low, such as a clock, pass the pull levels:
+`Sim(chip, image, pull=0xFE)` pulls P0 low.
+
 1. Drive an input with `sim.set(pin, level)` before each `sim.tick()`, as `run()` in run_uart_8e1.py does.
 2. Read the host's side with `sim.received(1)` and `sim.received(2)`.
 3. Judge the pins with a decoder written from the spec, never from the program.
@@ -305,7 +309,8 @@ Each of these was run through the same checks.
 ## 11. Patterns from the bench programs
 
 The 14 bench programs are in [bakeoff/cand_table/programs/](../bakeoff/cand_table/programs/), and each one passes
-its bench in [bakeoff/harness/benches/](../bakeoff/harness/benches/). These three patterns cover most of what a
+its bench in [bakeoff/harness/benches/](../bakeoff/harness/benches/). The [CAN, JTAG and SWD programs](../test/sealed/programs/)
+came later, from agents who had only these docs. These three patterns cover most of what a
 new protocol needs.
 
 ### 11.1 Bit loops with the shifter and a counter
@@ -414,7 +419,8 @@ compare it.
    equals `match`. For a CRC sent inverted, `match` is the CRC's residue, not 0. Leave one line between the last
    step and the test.
 4. **A CRC defined most significant bit first** works the same way when its polynomial, start and match values
-   are all written bit-reversed and its bits are fed in the order the definition takes them.
+   are all written bit-reversed and its bits are fed in the order the definition takes them. Reverse as many bits
+   as the CRC has: CAN's 15-bit 0x4599 becomes `poly=0x4CD1`.
 
 ### 11.4 More, in one line each
 

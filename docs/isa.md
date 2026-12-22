@@ -298,7 +298,7 @@ machine may use one pin as both an output and an input (the I2C and 1-Wire progr
 [8 bytes per entry: word A then word B, each low byte first] x entry count, from address 0
 ```
 
-Machine m starts in entry m. The loader writes zeros to every entry above the count, so no old state is left.
+An image has 1 to 4 machines, at most 16 rules and 1 to 512 entries. Machine m starts in entry m. The loader writes zeros to every entry above the count, so no old state is left.
 Image size is `3 + 16 * machines + 8 * entries` bytes, plus `1 + 3 * rules` when the TCAM block is present. The loader's
 handling of out-of-range counts is in [info.md](info.md#loading-a-program).
 
@@ -627,7 +627,8 @@ bakeoff/cand_table/programs/uart_tx.fsm: 8 states in 11 entries (0 unused), imag
    address order: neither, `cA` only, `cB` only, both.
 2. A state is named by its label, or `lineN` after its source line, with `.hold`, `.pad` or `.load` for the
    states a `hold` adds. A `ret` line shows `-> link`.
-3. "Unused" counts the holes block alignment leaves.
+3. "Unused" counts the holes block alignment leaves. `call, back to N` is a `call` whose `ret` continues at entry N.
+   Labels inside a macro get a number for each use, such as `bit_1` and `bit_2`.
 4. The data bit prints as the program wrote it: `d` for the shifter and `c` for the LFSR, in pin operations
    (`TX=c`) and in conditions. An input prints as its pin name, as a condition (`RX`) and as the serial input
    (`shift RX`, `crc+=RX`). A compare prints its byte in decimal (`S==213`).

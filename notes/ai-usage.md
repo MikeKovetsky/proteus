@@ -961,3 +961,15 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     in their own transactions. The wiring guide now has a column for it and
     the limit a MicroPython host sets on the controller's speed. No board
     has run it.
+
+94. **The sealed test, scored, 22 December 2026.** Three locked-down Claude
+    Opus 5.6 agents wrote CAN, JTAG and SWD from the docs in 7 to 10 minutes
+    each. [All nine scenarios passed](../test/sealed/) on the only scored
+    run. Claude Code ran it, found no path outside the kits in the agents'
+    commands and opened the benches only after the score. It doubted a judge
+    that needed three seconds, so it added a swapped-image control, the RTL
+    and routed-gate replays and random traffic. Three slips were its own. The
+    sandbox let the agents save nothing in their kits, a control overwrote
+    the judge's result file, and the first gate replay joined separate runs
+    and failed at the joins. The [results page](../test/sealed/) covers the
+    first two. Replaying each run alone fixed the third.

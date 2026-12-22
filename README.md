@@ -73,6 +73,20 @@ same program gave the same answers on the [gates of the routed layout](examples/
 For a fresh random secret, run `python3 -m learn.challenge`.
 The [blind swap guide](examples/blind_swap/) explains the sealed receipt.
 
+## Protocols it was not designed for
+
+We locked three fresh AI agents in a sandbox with the documentation, the
+compiler and a task sheet. One wrote CAN, one JTAG and one SWD. Hidden tests
+judged each program once.
+
+| | On the chip | With the host's help |
+|---|---:|---:|
+| Scenarios passed on the only scored run | **7 of 7** | 2 of 2 |
+
+The [rules were published first](notes/sealed-test.md). The same runs match on
+the RTL and on the gates of the routed layout. The agents knew these protocols
+and had never seen the chip. [Programs, tests and limits](test/sealed/).
+
 ## What else it can be programmed to do
 
 * **[SpanRail](examples/spanrail/).** An isolated AI session invented a

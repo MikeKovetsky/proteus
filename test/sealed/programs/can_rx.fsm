@@ -1,0 +1,49 @@
+machine rx
+    out   TX=P0
+    in    RX=P1
+    order msb
+    crc   poly=0x4CD1 match=0
+    const BIT  = 120
+    const HALF = BIT/2 - 3
+busy:   TX=1, T=6*BIT
+        wait => !RX: busy | tz: free
+free:   S=0, K=4, crc=0
+        wait !RX
+        T=HALF
+        J=5
+        call field
+        push1=S, K=8
+        call field
+        push1=S
+        S=0, K=7
+        call field
+        push1=S
+        N=S
+data:   => nz: seq
+        K=8
+        call field
+        push1=S, N-=1 => data
+seq:    K=15
+        call field
+        nop
+        => crc: good
+        push2=1 => busy
+good:   push2=0
+        wait => edge: dedge | tz: ack
+dedge:  T=HALF
+        wait tz
+ack:    hold 69
+        TX=0, hold BIT
+        TX=1 => busy
+field:  wait => edge: resync | tz: sample
+resync: T=HALF
+        J=5 => field
+sample: shift RX, crc+=RX, K-=1, J-=1, T=BIT-2
+        => jz: stuff
+more:   => !kz: field
+        ret
+stuff:  wait => edge: sedge | tz: busy
+sedge:  T=HALF
+        J=5
+        wait tz
+        J-=1, T=BIT-2 => more

@@ -1,0 +1,44 @@
+machine swd                          # SWD host: reads one register per command byte
+    out   SWCLK=P0, SWDIO=P1
+    in    DIO=P1
+    order lsb                        # everything on SWD goes least significant bit first
+    crc   poly=1 match=0             # bit 0 is the running parity of the bits on the wire
+
+idle:   SWCLK=0, SWDIO=0, wait rx0   # rest: clock low, line low, so no stray start bit
+        SWCLK=0, SWDIO=1, call clk   # edge 1: start bit
+        S=pop0, crc=0, K=4
+req:    SWCLK=0, SWDIO=d, call clk   # edges 2 to 5: APnDP, RnW, A[2], A[3]
+        => !kz: req
+        SWCLK=0, SWDIO=c, call clk   # edge 6: their parity
+        SWCLK=0, SWDIO=0, call clk   # edge 7: stop
+        SWCLK=0, SWDIO=1, call clk   # edge 8: park
+        SWCLK=0, SWDIO=z, call clk   # edge 9: turnaround, released from the falling edge after edge 8
+        S=0, K=3
+ack:    SWCLK=0, call clk            # edges 10 to 12: ACK bits, into S[5], S[6], S[7]
+        J=3 => !kz: ack
+        crc=0, K=8 => S==0x20: ok
+        SWCLK=0, shift               # not OK: move the ACK down to S[2:0]
+        shift
+        shift
+        shift
+        shift
+        push2=S                      # 2 WAIT, 4 FAULT, 7 nobody
+        call clks                    # edge 13: turnaround
+quiet:  K=10                         # idle clocks: 8 are needed
+quiet1: SWCLK=0, SWDIO=0, call clk
+        => kz: idle | quiet1
+
+ok:     SWCLK=0, call clk            # edges 13 to 44: data bits
+        => !kz: ok
+        push1=S, K=8, J-=1 => !jz: ok
+        SWCLK=0, call clk            # edge 45: the parity bit
+        => !crc: bad
+        push2=0x01 => turn
+bad:    push2=0x09
+turn:   SWCLK=0, call clk            # edge 46: turnaround
+        nop => quiet
+
+clk:    hold 29                      # one clock pulse; the calling line lowers SWCLK and is its clock 0
+rise:   SWCLK=1, shift DIO, crc+=DIO, K-=1, hold 28   # samples SWDIO 3 cycles before the edge, sent bits too
+        ret                          # high for 28 + ret + the bookkeeping lines of the caller
+clks:   hold 23 => rise              # the same after 7 lines of low instead of 1

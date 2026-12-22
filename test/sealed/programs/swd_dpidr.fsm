@@ -1,0 +1,55 @@
+machine swd                          # SWD host: line reset, JTAG-to-SWD select, line reset, idle clocks, read DPIDR
+    out   SWCLK=P0, SWDIO=P1
+    in    DIO=P1
+    order lsb                        # everything on SWD goes least significant bit first
+    crc   poly=1 match=0             # bit 0 is the running parity of the bits on the wire
+
+macro ones(COUNT)                    # COUNT clocks with SWDIO high
+        N=COUNT-1
+one:    SWCLK=0, SWDIO=1, call clk
+        N-=1 => !nz: one             # the rule sees N before the decrement
+end
+macro send8(VALUE)                   # eight bits, bit 0 first
+        S=VALUE, K=8
+bit:    SWCLK=0, SWDIO=d, call clk
+        => !kz: bit
+end
+
+idle:   SWCLK=0, SWDIO=0, wait rx0   # rest: clock low, line low
+        pop0                         # the command byte is always 0x01
+        use ones(56)                 # 50 are needed
+        use send8(0x9E)              # the select sequence 0xE79E, low byte first
+        use send8(0xE7)
+        use ones(56)                 # 50 are needed, after the three 1s that end 0xE7
+        use send8(0x00)              # idle clocks: 2 are needed
+        use send8(0xA5)              # edges 1 to 8: read DPIDR
+        SWCLK=0, SWDIO=z, call clk   # edge 9: turnaround, released from the falling edge after edge 8
+        S=0, K=3
+ack:    SWCLK=0, call clk            # edges 10 to 12: ACK bits, into S[5], S[6], S[7]
+        J=3 => !kz: ack
+        crc=0, K=8 => S==0x20: ok
+        SWCLK=0, shift               # not OK: move the ACK down to S[2:0]
+        shift
+        shift
+        shift
+        shift
+        push2=S                      # 7 nobody
+        call clks                    # edge 13: turnaround
+quiet:  K=10                         # idle clocks: 8 are needed
+quiet1: SWCLK=0, SWDIO=0, call clk
+        => kz: idle | quiet1
+
+ok:     SWCLK=0, call clk            # edges 13 to 44: data bits
+        => !kz: ok
+        push1=S, K=8, J-=1 => !jz: ok
+        SWCLK=0, call clk            # edge 45: the parity bit
+        => !crc: bad
+        push2=0x01 => turn
+bad:    push2=0x09
+turn:   SWCLK=0, call clk            # edge 46: turnaround
+        nop => quiet
+
+clk:    hold 29                      # one clock pulse; the calling line lowers SWCLK and is its clock 0
+rise:   SWCLK=1, shift DIO, crc+=DIO, K-=1, hold 28   # samples SWDIO 3 cycles before the edge, sent bits too
+        ret                          # high for 28 + ret + the bookkeeping lines of the caller
+clks:   hold 23 => rise              # the same after 7 lines of low instead of 1

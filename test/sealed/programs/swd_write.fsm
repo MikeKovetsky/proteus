@@ -1,0 +1,46 @@
+machine swd                          # SWD host: one register write per command [register][4 data bytes], both parity bits built here
+    out   SWCLK=P0, SWDIO=P1
+    in    DIO=P1
+    order lsb                        # everything on SWD goes least significant bit first
+    crc   poly=1 match=0             # bit 0 is the running parity of the bits on the wire
+
+idle:   SWCLK=0, SWDIO=0, wait rx0   # rest: clock low, line low, so no stray start bit
+        SWCLK=0, SWDIO=1, call clk   # edge 1: start bit
+        S=pop0, crc=0, K=4
+req:    SWCLK=0, SWDIO=d, call clk   # edges 2 to 5: APnDP, RnW, A[2], A[3]
+        => !kz: req
+        SWCLK=0, SWDIO=c, call clk   # edge 6: their parity
+        SWCLK=0, SWDIO=0, call clk   # edge 7: stop
+        SWCLK=0, SWDIO=1, call clk   # edge 8: park
+        SWCLK=0, SWDIO=z, call clk   # edge 9: turnaround, released from the falling edge after edge 8
+        S=0, K=3
+ack:    SWCLK=0, call clk            # edges 10 to 12: ACK bits, into S[5], S[6], S[7]
+        J=3 => !kz: ack
+        => S==0x20: ok
+        SWCLK=0, shift               # not OK: move the ACK down to S[2:0]
+        shift
+        shift
+        shift
+        shift
+        push2=S                      # 2 WAIT, 4 FAULT, 7 nobody
+        call clks                    # edge 13: turnaround
+drop:   SWCLK=0, SWDIO=0, wait rx0   # no data phase: throw the 4 data bytes away (J is 3)
+        pop0, J-=1 => !jz: drop
+quiet:  K=10                         # idle clocks: 8 are needed
+quiet1: SWCLK=0, SWDIO=0, call clk
+        => kz: idle | quiet1
+
+ok:     SWCLK=0, call clk            # edge 13: turnaround
+        crc=0
+byte:   SWCLK=0, wait rx0            # a late host stops the clock, low
+        S=pop0, K=8
+bit:    SWCLK=0, SWDIO=d, call clk   # edges 14 to 45: data bits
+        => !kz: bit
+        J-=1 => !jz: byte
+        SWCLK=0, SWDIO=c, call clk   # edge 46: the parity of the 32 bits
+        push2=0x01 => quiet
+
+clk:    hold 29                      # one clock pulse; the calling line lowers SWCLK and is its clock 0
+rise:   SWCLK=1, shift DIO, crc+=DIO, K-=1, hold 28   # samples SWDIO 3 cycles before the edge, sent bits too
+        ret                          # high for 28 + ret + the bookkeeping lines of the caller
+clks:   hold 23 => rise              # the same after 7 lines of low instead of 1

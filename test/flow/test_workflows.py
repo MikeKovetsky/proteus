@@ -14,6 +14,7 @@ SUITES = (
     "python3 -m bakeoff.cand_table.selfcheck",
     "python3 -m bakeoff.run --candidate cand_table --strict",
     "python3 docs/examples/run_uart_8e1.py",
+    "PROTEUS_REPO=. python3 test/sealed/run.py test/sealed/images --json /dev/null",
     "make -C test mutants",  # runs lockstep first
 )
 SUITES_SETUP = [

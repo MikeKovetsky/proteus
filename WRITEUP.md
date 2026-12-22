@@ -30,8 +30,13 @@ device in every state it can reach.
 The software refused to copy one device. Two correct copies left no room in
 the chip for the comparison, so they were never checked beside the original.
 
-[Section 2](#2-how-do-we-know-the-copy-is-right) explains the test and what
-it cannot show. [Watch the one-minute swap](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
+**It also runs protocols we never planned for.** Three fresh AI agents, locked
+in with only the documentation, wrote CAN, JTAG and SWD. All nine programs
+passed hidden tests on the only scored run. [Section 5](#5-what-else-can-it-be-programmed-to-do)
+has the rules and the limits.
+
+[Section 2](#2-how-do-we-know-the-copy-is-right) explains the test beside the
+original and what it cannot show. [Watch the one-minute swap](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
 to see step 3, then [change one bit](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap#try)
 of the program and see the controller notice.
 
@@ -321,6 +326,7 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 | Learner, shadow mode and replacement, 2026-12-22 | 116/116, including 16 shadow tests, 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
 | [Shadow mode](learn/) on 160 devices seeded from 1bbfed3, 2026-12-21 | 127/160 exact after asking and 159/160 after working beside, 1 refused, 0 wrong. 32/32 mistakes flagged in their transaction over 158,422 transactions. Shadow mode also matched RTL on the routed netlist for 1,101,924 clocks | `LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe139d3bff` |
 | Public blind SPI rehearsal | 3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected | `LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive` |
+| [CAN, JTAG and SWD from the docs alone](test/sealed/), 2026-12-22 | 9/9 sealed scenarios on the only scored run, 7 on the chip and 2 with the host's help. The 28 runs matched RTL for 987,779 clocks and the routed netlist for 1,106,428. 540/540 later rounds of random traffic | `PROTEUS_REPO=. python3 test/sealed/run.py test/sealed/images --json /dev/null`<br>`python3 test/sealed/whole_chip.py`<br>`python3 test/sealed/sweep.py --rounds 60` |
 | [SpanRail](examples/spanrail/) with synchronous host, 2026-12-13 | 36/36 public tests covering 99 pin traces over 26,063,779 ticks. [73/73 sealed traces on the first run](examples/spanrail/results/result.json) using the RTL and compiler at `60922cf` | `LEARN_JOBS=2 make -C examples/spanrail test`<br>`python3 -m examples.spanrail.verify` |
 | Lockstep and mutation | 324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression | `make -C test mutants` |
 | Trace buffer | 8/8 including live mask changes | `make -C test trace` |
@@ -404,6 +410,33 @@ text. Run the listed commands to reproduce the measurements.
 
 ## 5. What else can it be programmed to do?
 
+**Three protocols from the documentation alone.** The competition suggests
+CAN, JTAG and SWD. We had written no program for them, and nothing the
+test-takers got mentioned them. One AI agent wrote nine scenarios and hidden
+tests. Another planted 154 faults, and fixed the tests until they caught them
+all. We [published the rules and
+fingerprints](notes/sealed-test.md), then started three fresh agents in a
+sandbox. Each had the docs, the compiler, the cycle model and the task sheet.
+The web, this repository and the tests were closed to them.
+
+| Protocol | What the programs do | Rows used | Passed |
+|---|---|---|---|
+| CAN, 500 kbit/s | Send and receive frames with bit stuffing, CRC-15 and ACK | 59 and 52 | 2 of 2 |
+| JTAG, 1 MHz | Read the identity register. Load any instruction and shift up to 64 bits | 26 and 55 | 2 of 2 |
+| SWD, 1 MHz | Connect and identify, read and write registers, check parity | 55, 43 and 45 | 3 of 3 |
+| The same with the host preparing the CRC or parity | One CAN sender, one SWD writer | 30 and 44 | 2 of 2 |
+
+Each image was judged once. The same runs then matched the RTL on 987,779
+clocks and the routed gates on 1,106,428. After the score, 1,800 more runs
+with random traffic passed the same checks.
+
+The agents took 7 to 10 minutes each. They are the same kind of model that
+built the chip, and they knew these protocols beforehand. So the test shows
+that the documentation is enough to program a new chip, and not that a person
+would find it easy. The task sheet leaves out arbitration, error frames and
+retries. [The programs, the tests and what went wrong](test/sealed/) are in
+the repository.
+
 **A conveyor we did not design.** An isolated GPT-6.3 Astra session chose a
 peripheral and froze its grader before the implementation team saw the
 specification. It chose [SpanRail](examples/spanrail/), which gates a camera
@@ -454,6 +487,9 @@ document that procedure and its limits.
 Claude Code proposed shadow mode when Mike asked what to build next, and
 built it. A separate Claude agent then attacked the claim on RTL and
 reproduced four faults in the host software, which are fixed and tested.
+Claude agents also wrote, reviewed and took the CAN, JTAG and SWD test, each
+in a separate session. The one that ran it opened the tests only after the
+score.
 
 Agents built the simulator candidates, RTL, compiler, learning lab, protocol
 oracles, physical design changes, FPGA port and documentation. Separate

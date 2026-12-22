@@ -1,0 +1,48 @@
+machine tx
+    out   TX=P0
+    in    RX=P1, LAST=P0
+    order msb
+    crc   poly=0x4CD1
+    const BIT  = 120
+    const TBIT = BIT - 2
+macro bits(D, STEP)
+wt:     wait tz
+        TX=D, T=TBIT
+        STEP, K-=1 => D & LAST: same | D: diff | LAST: diff | same
+diff:   J=4 => chk
+same:   J-=1
+chk:    => !jz: more
+        wait tz
+        TX=toggle, T=TBIT
+        J=4
+more:   => !kz: wt
+end
+idle:   TX=1, wait rx0
+        S=pop0, K=4, crc=0
+        shift
+        shift
+        shift
+        shift, call send
+        wait rx0
+        S=pop0, K=8
+        call send
+        wait rx0
+        S=pop0, K=7
+        N=S
+        shift, call send
+data:   => nz: seq
+        wait rx0
+        S=pop0, K=8, N-=1
+        call send
+        nop => data
+seq:    K=15
+        use bits(c, crc>>=1)
+        wait tz
+        TX=1, hold BIT + 87
+        => RX: nack
+        R=0 => tail
+nack:   R=1
+tail:   hold 13*BIT - (BIT + 87) - 2
+        push2=R => idle
+send:   use bits(d, {shift, crc+=d})
+        ret

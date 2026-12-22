@@ -102,6 +102,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 docs/examples/run_uart_8e1.py
 
+      # Written by agents who had only the documentation. notes/sealed-test.md has the rules.
+      - name: CAN, JTAG and SWD under the sealed judge
+        if: ${{ !cancelled() }}
+        run: PROTEUS_REPO=. python3 test/sealed/run.py test/sealed/images --json /dev/null
+
       - name: Lockstep and its planted bugs
         if: ${{ !cancelled() }}
         run: make -C test mutants
@@ -137,6 +142,13 @@ jobs:
       - name: Learn a private exchange and verify its replacement
         if: ${{ !cancelled() }}
         run: LEARN_JOBS=2 make -C examples/mystery_exchange test
+      - name: CAN, JTAG and SWD on the whole chip, with the sealed files unchanged
+        if: ${{ !cancelled() }}
+        run: |
+          (cd test/sealed && sha256sum --check --strict SHA256SUMS)
+          PROTEUS_REPO=. python3 test/sealed/selftest.py
+          python3 test/sealed/whole_chip.py --jobs 2
+          python3 test/sealed/sweep.py --rounds 12 --jobs 2
       - name: SpanRail public pin traces and host timing
         if: ${{ !cancelled() }}
         run: |

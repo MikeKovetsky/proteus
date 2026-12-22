@@ -1,0 +1,43 @@
+machine swd                          # SWD host: one register write per command [request][4 data bytes][parity], parity from the host
+    out   SWCLK=P0, SWDIO=P1
+    in    DIO=P1
+    order lsb                        # everything on SWD goes least significant bit first
+
+idle:   SWCLK=0, SWDIO=0, wait rx0   # rest: clock low, line low, so no stray start bit
+        S=pop0, K=8
+req:    SWCLK=0, SWDIO=d, call clk   # edges 1 to 8: the request, start bit to park bit
+        => !kz: req
+        SWCLK=0, SWDIO=z, call clk   # edge 9: turnaround, released from the falling edge after edge 8
+        S=0, K=3
+ack:    SWCLK=0, call clk            # edges 10 to 12: ACK bits, into S[5], S[6], S[7]
+        J=3 => !kz: ack
+        => S==0x20: ok
+        SWCLK=0, shift               # not OK: move the ACK down to S[2:0]
+        shift
+        shift
+        shift
+        shift
+        push2=S                      # 2 WAIT, 4 FAULT, 7 nobody
+        call clks                    # edge 13: turnaround
+        J=4
+drop:   SWCLK=0, SWDIO=0, wait rx0   # no data phase: throw the 4 data bytes and the parity byte away
+        pop0, J-=1 => !jz: drop
+quiet:  K=10                         # idle clocks: 8 are needed
+quiet1: SWCLK=0, SWDIO=0, call clk
+        => kz: idle | quiet1
+
+ok:     SWCLK=0, call clk            # edge 13: turnaround
+byte:   SWCLK=0, wait rx0            # a late host stops the clock, low
+        S=pop0, K=8
+bit:    SWCLK=0, SWDIO=d, call clk   # edges 14 to 45: data bits
+        => !kz: bit
+        J-=1 => !jz: byte
+        SWCLK=0, wait rx0
+        S=pop0
+        SWCLK=0, SWDIO=d, call clk   # edge 46: the parity bit from the host
+        push2=0x01 => quiet
+
+clk:    hold 29                      # one clock pulse; the calling line lowers SWCLK and is its clock 0
+rise:   SWCLK=1, shift DIO, K-=1, hold 28   # samples SWDIO 3 cycles before the edge, sent bits too
+        ret                          # high for 28 + ret + the bookkeeping lines of the caller
+clks:   hold 23 => rise              # the same after 7 lines of low instead of 1

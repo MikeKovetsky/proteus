@@ -1,0 +1,44 @@
+machine jtag                                    # an IR scan of i bits, then a DR scan of d bits
+    out   TCK=P0, TMS=P1, TDI=P2                # TCK is 1 MHz: about 30 clocks low, 30 high
+    in    TDO=P3                                # read 3 clocks before the rising edge reaches the pad
+    order lsb                                   # TMS and TDI change just after TCK falls
+
+        TCK=0, TMS=1
+        TDI=1
+        S=0b011111, K=6                         # TMS 1 1 1 1 1 0: Test-Logic-Reset, Run-Test/Idle
+        call path
+idle:   TCK=0, wait rx0                         # every wait for the host has TCK low
+        N=pop0                                  # i
+        S=0b0011, K=4, N-=1                     # to Shift-IR. N = bits to come after this one
+        call path
+        TCK=0, wait rx0
+        S=pop0                                  # the instruction
+ibit:   TCK=0, TDI=d
+        TMS=1 when nz, hold 29                  # the last shift leaves Shift-IR
+        TCK=1, shift, hold 29 => nz: idone
+        N-=1 => ibit
+idone:  TCK=0, S=0b0011, K=4                    # Update-IR, Select-DR, Capture-DR, Shift-DR
+        call path
+        TCK=0, wait rx0
+        N=pop0                                  # d
+        wait rx0
+        S=pop0, K=8, N-=1
+dbit:   TCK=0, TDI=d                            # S sends at the bottom and receives at the top
+        TMS=1 when nz, hold 29
+        TCK=1, shift TDO, K-=1, hold 29 => nz: last
+        N-=1 => kz: byte | dbit
+byte:   TCK=0, push1=S, K=8
+        wait rx0
+        S=pop0 => dbit
+last:   TCK=0, T=28                             # TMS is still 1. K = unused bits of the last byte
+flush:  nop => kz: out                          # at most 15 turns to out, well inside T
+        shift 0, K-=1 => flush
+out:    push1=S
+        wait tz
+        TCK=1, hold 30                          # Update-DR
+        TCK=0, TMS=0, hold 30
+        TCK=1, hold 30 => idle                  # Run-Test/Idle
+
+path:   TCK=0, TMS=d, shift, K-=1, hold 30      # K clocks with TMS from S, S[0] first
+        TCK=1, hold 28 => !kz: path
+        ret

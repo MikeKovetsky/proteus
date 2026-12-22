@@ -1,0 +1,24 @@
+machine jtag                                    # TAP reset and a 32-bit IDCODE scan per command byte
+    out   TCK=P0, TMS=P1, TDI=P2                # TCK is 1 MHz: about 30 clocks low, 30 high
+    in    TDO=P3                                # read 3 clocks before the rising edge reaches the pad
+    order lsb                                   # TMS changes just after TCK falls
+
+        TCK=0, TMS=1
+        TDI=1                                   # never changes: TDI is not used here
+idle:   TCK=0, wait rx0                         # TCK rests low
+        pop0
+        S=0x5F, K=9                             # TMS 1 1 1 1 1 0 1 0 0: reset, idle, then to Shift-DR
+        call path
+        TCK=0, N=31, K=8                        # N = bits still to come after this one
+bit:    TCK=0
+        TMS=1 when nz, hold 29                  # the last shift leaves Shift-DR
+        TCK=1, shift TDO, K-=1, hold 29 => kz: byte
+        N-=1 => nz: done | bit
+byte:   push1=S, K=8, N-=1 => nz: done | bit
+done:   TCK=0, S=0b01, K=2                      # TMS 1 0: Update-DR, Run-Test/Idle
+        call path
+        nop => idle
+
+path:   TCK=0, TMS=d, shift, K-=1, hold 30      # K clocks with TMS from S, S[0] first, then zeros
+        TCK=1, hold 28 => !kz: path
+        ret
