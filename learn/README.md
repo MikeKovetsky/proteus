@@ -68,6 +68,11 @@ What it needs:
 * A host that spends no more than about 2 µs on a byte at 2 MHz.
 * The timing in the result's `shadow.spi_timing`. It is three times the
   replacement's own, because three machines share the clock.
+* On the 27 MHz [FPGA board](../fpga/tang_nano_9k/WIRING.md#working-beside-the-original),
+  SPI at 900 kHz or below. I²C needs the chip's 60 MHz. In simulation at
+  that clock, the first four devices of each SPI family above ended exact,
+  [20 of 20](results/shadow-board-clock.jsonl), after four wrong copies were
+  flagged and corrected.
 * The bus to itself to correct a copy. In the public run that took 3 to 14
   seconds of chip time.
 

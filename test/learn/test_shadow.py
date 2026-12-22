@@ -310,6 +310,18 @@ class Hard(unittest.TestCase):
                 self.assertFalse(watch.mismatched)
                 self.assertEqual(watch.word, sent)
 
+    def test_the_loop_at_the_clock_of_the_board(self):
+        """27 MHz, as on the Tang Nano 9K: a wrong copy is caught in its transaction and corrected."""
+        family = "spi untraced"
+        table, part = families.device(family, 0), families.part(family, 0)
+        with board.Board("spi", 5) as on:
+            on.plug(table)
+            result, done, _ = bench.rounds(on, part, table, 3, enough=150, clock_khz=27000)
+            self.assertEqual([row["outcome"] for row in done], [bench.CAUGHT, bench.QUIET])
+            self.assertEqual(done[0]["flagged"], done[0]["should_flag"])
+            self.assertEqual([(row["wrong_answers"], row["faults"], row["khz"]) for row in done], [(0, [], 900)] * 2)
+            self.assertEqual(judge.judge(on, table, result)["verdict"], judge.EXACT)
+
     def test_a_mistake_without_a_recording_is_an_outcome_of_its_own(self):
         """The device is not reset for longer than the host can remember."""
         family = "spi untraced"

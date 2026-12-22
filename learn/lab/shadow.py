@@ -119,14 +119,14 @@ class Pair:
         return out, found[1] if found else None
 
 
-def beside(on, table, result, coming, enough=ENOUGH, gap=4):
+def beside(on, table, result, coming, enough=ENOUGH, gap=4, clock_khz=60000):
     """Runs the shadow under `coming` until it has a recording of a mismatch, or `enough` transactions were quiet,
     or `enough` more brought no recording of the one it saw. `gap` is how many clocks the host takes over each
     byte it reads."""
     khz, pair = result["shadow"]["khz"], Pair(table, result["model"])
     if not on.load(result["shadow"]["image"]):
         raise RuntimeError("the shadow does not load")
-    control, watch = judge.CONTROLLER[on.bus](on, khz), Watch(on.bus)
+    control, watch = judge.CONTROLLER[on.bus](on, khz, clock_khz=clock_khz), Watch(on.bus)
     row = {"khz": khz, "outcome": QUIET, "wrong_answers": 0, "should_flag": None, "flagged": None, "faults": []}
     on.listen(True, gap)
     began = on.cycle
@@ -181,20 +181,20 @@ def beside(on, table, result, coming, enough=ENOUGH, gap=4):
         row["faults"].append("two drivers disagreed")
     on.listen(False)
     on.far(0, 0)  # the controller lets go of the bus, so that the host may ask again
-    row.update(transactions=count, bus_ms=(on.cycle - began) / 60000.0, trapped=watch.trapped,
+    row.update(transactions=count, bus_ms=(on.cycle - began) / float(clock_khz), trapped=watch.trapped,
                conversations=watch.conversations())
     return row
 
 
 # ---- the loop
 
-def rounds(on, part, table, seed, rare=RARE, enough=ENOUGH, most=ROUNDS, say=None):
+def rounds(on, part, table, seed, rare=RARE, enough=ENOUGH, most=ROUNDS, say=None, clock_khz=60000):
     """Learn, run beside, relearn. Returns (the last result, one row a round, the conversations fed back)."""
     coming = traffic(part, random.Random(families.seed("the controller's", seed)), rare)
     seen, done, result = [], [], None
     learner_seed = families.seed("the learner's", seed) % 100000 + 1  # nothing of the device in it
     while len(done) < most:
-        told = {"bus": table.bus, "seed": learner_seed, "shadow": 1}
+        told = {"bus": table.bus, "seed": learner_seed, "shadow": 1, "clock_khz": clock_khz}
         if seen:
             told["seen"] = seen
         result = jail.learn(on, told)
@@ -210,7 +210,7 @@ def rounds(on, part, table, seed, rare=RARE, enough=ENOUGH, most=ROUNDS, say=Non
         if row["code"] != "ok":
             break
         row["shadow_entries"] = result["shadow"]["entries"]
-        row.update(beside(on, table, result, coming, enough))
+        row.update(beside(on, table, result, coming, enough, clock_khz=clock_khz))
         if say:
             say("  round %d: %s after %d transactions" % (len(done), row["outcome"], row["transactions"]))
         if row["outcome"] != CAUGHT or row["faults"]:

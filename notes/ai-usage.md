@@ -953,3 +953,11 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     sheet and allowed the run. Claude Code built the test-takers' kits and
     sandbox, and [published the rules and fingerprints](sealed-test.md) before
     starting them.
+
+93. **Shadow mode at the FPGA board's clock, 22 December 2026.** The code
+    already scaled to 27 MHz and nothing had run it there. Claude Code gave
+    the bench that clock, added a test and ran 20 SPI devices of the
+    published draw. All ended exact, and the four wrong copies were flagged
+    in their own transactions. The wiring guide now has a column for it and
+    the limit a MicroPython host sets on the controller's speed. No board
+    has run it.

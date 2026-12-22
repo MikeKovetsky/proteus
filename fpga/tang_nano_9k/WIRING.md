@@ -73,15 +73,15 @@ function and direction of P4 depend on the image. A probe drives target
 reset. A replacement receives reset from its controller. The order gate
 receives a kill input. Disconnect incompatible drivers before changing roles.
 
-| Proteus | FPGA | Order gate with Pico bridge | SPI probe | I2C probe |
-|---|---|---|---|---|
-| P0 | 25 | RX from GP16 UART0 TX | SCK | SCL with pull-up |
-| P1 | 26 | TX to GP17 UART0 RX | MOSI | SDA with pull-up |
-| P2 | 27 | Rate alert to GP19 | MISO | — |
-| P3 | 28 | Kill alert to GP20 | CS active low | — |
-| P4 | 29 | KILL_N to GP21, pulled up | Target nRESET | Target nRESET |
-| P5 | 30 | Reserved refill signal | — | — |
-| P6, P7 | 31, 32 | — | — | — |
+| Proteus | FPGA | Order gate with Pico bridge | SPI probe | SPI beside the original | I2C probe |
+|---|---|---|---|---|---|
+| P0 | 25 | RX from GP16 UART0 TX | SCK | SCK, input | SCL with pull-up |
+| P1 | 26 | TX to GP17 UART0 RX | MOSI | MOSI, input | SDA with pull-up |
+| P2 | 27 | Rate alert to GP19 | MISO | MISO, input | — |
+| P3 | 28 | Kill alert to GP20 | CS active low | CS active low, input | — |
+| P4 | 29 | KILL_N to GP21, pulled up | Target nRESET | Target nRESET, input | Target nRESET |
+| P5 | 30 | Reserved refill signal | — | The copy's answer. **Connect nothing** | — |
+| P6, P7 | 31, 32 | — | — | — | — |
 
 ### Order gate
 
@@ -127,6 +127,29 @@ link = Pico2Host(use_uart=False)
 result = session.run({"bus": "spi"}, link)
 print(result["ok"], result["reason"], result["stats"])
 ```
+
+### Working beside the original
+
+[Shadow mode](../../learn/#let-the-copy-work-beside-the-original) keeps the
+original on the bus. The controller drives SCK, MOSI, CS and nRESET, the
+original drives MISO, and Proteus only listens on those five wires. Its own
+answer goes to P5. Ask for the shadow image with
+`session.run({"bus": "spi", "shadow": 1}, link)`. **Connect the controller
+only after that image runs**, because the probe image drives the same wires.
+
+At 27 MHz the shadow follows SPI at 900 kHz at most, or slower if the copy's
+decisions are long. The result's `shadow` entry gives the rate and the
+timing. I2C has no shadow at this clock.
+
+**The Pico must keep up too.** Every byte on the bus is recorded as two, so
+the host has 8 / f to read each pair. At 900 kHz that is 4.4 µs a recorded
+byte, and at 100 kHz it is 40 µs. MicroPython's time for a byte is not
+measured yet. Start the controller at 100 kHz or below. If OVERFLOW lights,
+the bus is unharmed and that recording is dropped, so slow the controller.
+`python3 -m learn shadow --draw 4 HASH --tang` runs shadow mode at this
+clock in simulation. No board has run it.
+
+### Clocks and rates
 
 The 27 MHz link selects SPI probes at 1,500 kHz by default (750 kHz also
 available), or I2C at 100 kHz with `{"bus": "i2c"}`. A conflicting clock is refused.

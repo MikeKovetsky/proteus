@@ -6,7 +6,8 @@
   python3 -m learn swap        one simulated flash, a controller swap and negative controls
   python3 -m learn shadow      the copy works beside its original, is caught, and is corrected: one device on each
                                bus with a secret that questions do not find. --draw N HASH: N devices of each
-                               family instead, seeded from a commit's hash, every one counted
+                               family instead, seeded from a commit's hash, every one counted.
+                               --tang with it: at the FPGA board's 27 MHz, SPI only
   python3 -m learn             the demonstration and the negative controls, in a few minutes, and an account
                                of each device learned, written for a person (--dot DIR: also as Graphviz graphs)
   python3 -m learn evaluate    the 160 devices seeded from the first freeze, every failure counted: the first
@@ -367,14 +368,17 @@ def shadowing():
     return 0 if good else 1
 
 
-def shadow_draw(count, freeze, out):
+def shadow_draw(count, freeze, out, tang=False):
     began = time.time()
     if out:
         with open(out, "w"):
             pass
-    tasks = [(family, i, freeze, {}) for i in range(count) for family in families.FAMILIES]
+    options = {"clock_khz": 27000} if tang else {}  # there the monitors follow SPI only
+    chosen = [family for family in families.FAMILIES if family.startswith("spi") or not tang]
+    tasks = [(family, i, freeze, options) for i in range(count) for family in chosen]
     rows = shadow.evaluate(tasks, out, say=say)
-    heading("%d devices seeded from %s, each learned, run beside and relearned" % (len(rows), freeze[:7]))
+    heading("%d devices seeded from %s, each learned, run beside and relearned%s" % (
+        len(rows), freeze[:7], ", with the board's 27 MHz clock" if tang else ""))
     for line in shadow.summary(rows):
         say(line)
     say("%.0f s" % (time.time() - began))
@@ -409,6 +413,8 @@ def main(argv=None):
     parser.add_argument("what", nargs="?", default="demo", choices=("swap", "demo", "shadow", "evaluate", "baselines", "measure"))
     parser.add_argument("--draw", nargs=2, metavar=("N", "HASH"), help="shadow: N devices of each family, seeded "
                         "from this commit's full hash")
+    parser.add_argument("--tang", action="store_true", help="shadow --draw: the SPI families at the 27 MHz of the "
+                        "Tang Nano 9K")
     parser.add_argument("--out", help="evaluate, or shadow --draw: also write each device's row to this file, as JSON lines")
     parser.add_argument("--host", choices=("now", "first"), default="now",
                         help="evaluate: the host as it is now, or the first freeze's, from git")
@@ -421,7 +427,7 @@ def main(argv=None):
     if asked.what == "evaluate":
         return evaluation(asked.out, asked.host)
     if asked.what == "shadow":
-        return shadow_draw(int(asked.draw[0]), asked.draw[1], asked.out) if asked.draw else shadowing()
+        return shadow_draw(int(asked.draw[0]), asked.draw[1], asked.out, asked.tang) if asked.draw else shadowing()
     if asked.what == "baselines":
         return baselines()
     if asked.dot and not os.path.isdir(asked.dot):
