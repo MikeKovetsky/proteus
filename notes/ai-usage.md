@@ -943,3 +943,13 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     LEF that its layout does not have. Four branches with a trimmed LEF, after
     Ken Pettit's recipe, and different placement settings are ready to try in
     CI. The published build still uses 3.1.0.dev4.
+
+91. **Site version 15, 21 December 2026.** Codex published the page that
+    shows the copy working beside its original. It compared 54 of 54 files
+    with their checksums. Claude Code then opened the live page signed out at
+    phone and desktop sizes and used the new section without an error.
+
+92. **The sealed test starts, 22 December 2026.** Mike accepted the task
+    sheet and allowed the run. Claude Code built the test-takers' kits and
+    sandbox, and [published the rules and fingerprints](sealed-test.md) before
+    starting them.
