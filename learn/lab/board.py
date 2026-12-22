@@ -90,6 +90,8 @@ def library():
         ("clear", None, [board]),
         ("log", None, [board, C.c_int]),
         ("records", C.c_size_t, [board, C.POINTER(C.c_void_p)]),
+        ("trace", None, [board, C.c_int]),
+        ("traced", C.c_size_t, [board, C.POINTER(C.c_void_p)]),
         ("save", C.c_size_t, [board, C.POINTER(C.c_void_p)]),
         ("restore", None, [board, u8, C.c_size_t]),
     ):
@@ -200,6 +202,15 @@ class Board:
         at = C.c_void_p()
         count = self.lib.brd_records(self.h, C.byref(at))
         return list(RECORD.iter_unpack(C.string_at(at, count * RECORD.size))) if count else []
+
+    def trace(self, on=True):
+        self.lib.brd_trace(self.h, 1 if on else 0)
+
+    def traced(self):
+        """Six bytes a clock: rst_n, ui_in, uio_in, uo_out, uio_out, uio_oe, as they stand before its edge."""
+        at = C.c_void_p()
+        count = self.lib.brd_traced(self.h, C.byref(at))
+        return C.string_at(at, count) if count else b""
 
     def save(self):
         at = C.c_void_p()

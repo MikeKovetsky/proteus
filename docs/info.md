@@ -3,10 +3,14 @@
 Proteus runs protocol state machines from a 512×64-bit table. Load a new
 image to change what the eight bidirectional pins do. The same pins can
 probe a peripheral, answer as its replacement or schedule two events a
-clock apart. In the [SPI swap](../examples/blind_swap/) the host learns
-which commands unlock a device. In the [exchange](../examples/mystery_exchange/)
-it learns what happens when a cancel ties a match. Both replacements run
-as ordinary programs, with no host computation in the reply path.
+clock apart.
+
+It can also take over from an SPI or I²C device that you have no manual for.
+Host software [learns the device](../learn/) through these pins and writes a
+program. Proteus runs that copy beside the original, answering on a spare
+pin, and compares every bit. When the copy holds up, it
+[replaces the device](../examples/blind_swap/) and answers on its own, with
+no host computation in the reply path.
 
 ### The machine
 

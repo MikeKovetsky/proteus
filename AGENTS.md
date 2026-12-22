@@ -9,11 +9,13 @@ separates today’s evidence from the dated development record. The
 Proteus (`tt_um_mikekovetsky_proteus`) is an 8×4-tile IHP 130 nm entry for
 [Jane Street’s Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
 The host infers behavior from digital transactions and writes a state
-table. Once loaded, the chip responds autonomously. A controller swap
-tests whether the learned behavior survives compilation and pin timing.
+table. The chip first runs that copy beside the original and compares every
+bit. A mismatch goes back to the learner. Then the copy replaces the
+original, and the same controller tests it.
 
 | Demonstration | What to verify | Guide |
 |---|---|---|
+| Shadow mode | A copy works beside its SPI or I²C original on P5. The chip flags a wrong answer in the transaction where it happens, and the recorded conversation corrects the copy. | [Learner guide](learn/) |
 | Blind SPI replacement | A hidden sequence unlocks a one-shot read. The unchanged controller matches 3,606 transactions at 6 MHz and catches a corrupted image. | [Blind swap](examples/blind_swap/) |
 | Learned trading venue | A 16-state model compiles to 261 rows. The original and clone agree on 12,890 UART events. Short histories expose four planted accounting faults. | [Mystery Exchange](examples/mystery_exchange/) |
 | One-clock race | One SRAM row changes tie priority while strict arrival orders keep identical traces. | [Adversarial Exchange](examples/adversarial_exchange/) |
@@ -58,7 +60,7 @@ how to rerun the suites, including the historical I²C conflict.
 * The revised core adds selected SPI reset, trace truncation and live mask changes.
   It has 2,114 asynchronous reset connections. Both RTL simulators and the
   mapped pre-layout IHP netlist passed 130 pin tests each.
-* [Routed revision 60922cf](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815)
+* [Routed revision 8f57404](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721)
   passed precheck and 130 routed functional tests. It reported
   +3.7451 ns slow setup slack, +0.1061 ns fast hold slack and 147
   maximum-fanout warnings per corner at 60 MHz. The 28.8% effective

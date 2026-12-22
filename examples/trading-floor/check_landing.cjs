@@ -95,6 +95,20 @@ async function check(browser, width, height) {
     await click('#play');
     await visible('#missing');
     await click('#exit-film');
+    const pair = () => page.locator('#talk tr').evaluateAll(rows => rows.map(row =>
+      [...row.cells].map(cell => cell.textContent)));
+    const first = await pair();
+    assert.equal(first.length, 11);
+    assert.deepEqual(first[10], ['11', '10 2D 31', 'FF 00 09', 'FF FF FF']);
+    assert.ok(first.slice(0, 10).every(row => row[2] === row[3]), 'a difference before the one flagged');
+    assert.equal(await page.textContent('#caught'), 'Caught in transaction 11');
+    assert.ok(await page.evaluate(() => document.querySelector('.talk').getBoundingClientRect().right <=
+      document.getElementById('pair').getBoundingClientRect().right - 12), 'the table leaves its panel');
+    await click('#teach');
+    assert.ok((await pair()).every(row => row[2] === row[3]), 'the corrected copy still differs');
+    assert.equal(await page.textContent('#caught'), 'No difference');
+    await click('#teach');
+    assert.deepEqual(await pair(), first);
     await click('.calls a');
     assert.equal(new URL(page.url()).hash, '#try');
     for (const [bits, letter] of [['01001011','K'], ['01001010','J']]) {
@@ -118,7 +132,7 @@ async function check(browser, width, height) {
     await visible('#sandbox #offset');
     assert.equal(new URL(page.url()).hash, '#explore');
     assert.deepEqual(errors, []);
-    console.log('Passed', width, height, 'lid, zoom, 3D layout, offline fallback, bit readout and demo routes');
+    console.log('Passed', width, height, 'lid, zoom, 3D layout, side-by-side run, offline fallback, bit readout and demo routes');
   } finally {
     await context.close();
   }

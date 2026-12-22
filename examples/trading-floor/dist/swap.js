@@ -184,6 +184,43 @@ function showMessage(id, bytes) {
 }
 
 let changed = false;
+const teach = get('teach');
+let taught = false;
+function showPair() {
+  const {rows, flagged, states, quiet} = window.BESIDE;
+  const table = document.querySelector('.talk');
+  get('talk').replaceChildren(...rows.map(([sent, original, first, second], n) => {
+    const copy = taught ? second : first;
+    const row = document.createElement('tr');
+    row.style.setProperty('--n', n);
+    if (n + 1 === flagged) row.className = taught ? 'fixed' : 'wrong';
+    const cell = (bytes, mark) => {
+      const td = document.createElement('td');
+      bytes.forEach((byte, i) => {
+        const part = document.createElement(mark(byte, i));
+        part.textContent = byte;
+        td.append(part, i < bytes.length - 1 ? ' ' : '');
+      });
+      return td;
+    };
+    row.append(cell([String(n + 1)], () => 'span'), cell(sent, (byte, i) => i ? 'i' : 'span'),
+      cell(original, () => 'span'), cell(copy, (byte, i) => byte === original[i] ? 'span' : 'b'));
+    return row;
+  }));
+  table.classList.remove('run');
+  void table.offsetWidth;
+  table.classList.add('run');
+  get('pair').classList.toggle('taught', taught);
+  get('caught').textContent = taught ? 'No difference' : `Caught in transaction ${flagged}`;
+  get('lesson').textContent = taught
+    ? `The software asked about that conversation and rebuilt the program. It grew from ${states[0]} states to ${states[1]}. The new copy agreed for ${quiet.toLocaleString('en-US')} transactions, and a full check found no state where it differs.`
+    : 'Five commands in the right order open a hidden page. The original answers 00 09. The copy would have said FF FF. The controller never saw that, because the copy isn’t on the bus.';
+  teach.textContent = taught ? 'Show the first copy' : 'Correct the copy';
+}
+teach.addEventListener('click', () => { taught = !taught; showPair(); });
+showPair();
+teach.disabled = false;
+
 const change = get('change');
 function selectCapture() {
   const bytes = changed ? standIn.damaged : standIn.clone;

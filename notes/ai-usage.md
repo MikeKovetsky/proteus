@@ -13,6 +13,8 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
 | 56–61 | Regression repairs, [blind swap](../examples/blind_swap/), [adversarial exchange](../examples/adversarial_exchange/), [learned venue](../examples/mystery_exchange/) and documentation checks |
 | 62–65 | Pre-submission review, repairs, public build and [SpanRail assessment](../examples/spanrail/) |
 | 66–75 | [Minecraft](../examples/minecraft/), [browser simulator](../examples/trading-floor/), walkthroughs, Learn & Replace and the [narrated demos](../examples/trading-floor/film/) |
+| 76–85 | [Star Battle](../examples/starbattle/), [The Stand-In](../examples/blind_swap/film/), the public site and the 3D chip view |
+| 86–90 | [Shadow mode](../learn/) and its review, the sealed CAN, JTAG and SWD scenarios, the rebuilt write-up and a LibreLane upgrade |
 
 ## 2026-11-16
 
@@ -890,3 +892,49 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     sizes. Codex published the result as Site version 14, and Claude Code
     opened both live viewers signed out at phone and desktop sizes. All
     of this ran in desktop Chrome. No circuit or chip program changed.
+
+86. **Shadow mode, 21 December 2026.** Mike asked what to build next and
+    then said to build everything on the list. Claude Code proposed running
+    the learned copy beside its original and wrote it. The [monitors](../learn/host/shadow.py)
+    share the table with the copy, the learner takes recorded conversations
+    as counterexamples, and the [bench](../learn/lab/shadow.py) reads the chip
+    while the bus is live. No RTL changed. The generators still write the
+    same images for 40 devices. The full suite first failed one test, because
+    a constant had hidden a planted fault. That was fixed before the commit.
+    On 160 devices seeded from that commit, `1772161`, all 32 with a hidden
+    sequence were corrected.
+
+87. **A review of shadow mode, 21 December 2026.** A fresh Claude agent that
+    had not built it tried to break the claim on RTL. It confirmed that no
+    truth reaches the learner. It also reproduced real faults. After a device
+    reset or a late look, the host could hand the learner a conversation in
+    which the copy was right. The SPI comparison ran while CS was high. The
+    published timing limits were the replacement's. A run with an unflagged
+    mistake still passed. It asked for plainer claims, above all that the
+    result depends on how often the controller opens the hidden page.
+    Claude Code fixed the four faults, added seven tests and rewrote the
+    claims. The suite passed 115/115. On 160 new devices seeded
+    from the fixed commit, `1bbfed3`, all 32 hidden sequences were corrected.
+    On the routed netlist, shadow mode matched RTL for 1,101,924 clocks.
+
+88. **Sealed CAN, JTAG and SWD scenarios, 21 December 2026.** One Claude
+    agent wrote nine scenarios with benches in a folder outside this
+    repository. A second one reviewed them, fixed ten defects and planted 154
+    faults, all caught afterwards. Neither wrote a Proteus program. The agent
+    that edits these docs knows the scenario names and rules, and has not
+    opened the benches. The scored run waits for Mike to accept the sheet.
+
+89. **The write-up rebuilt, 22 December 2026.** Claude Code reordered the
+    README and [write-up](../WRITEUP.md) around the three steps, added what is
+    new and what earlier work it builds on, explained the power-grid warnings
+    in the layout report and moved the side projects to one table row. It
+    also corrected the repository's GitHub description, which credited a
+    scored loop that was never built. Mike has not reviewed the text yet.
+
+90. **A newer LibreLane, 21 December 2026.** Tiny Tapeout's default moved to
+    3.1.0rc1, which failed this layout with 488 routing violations. Claude Code
+    traced them to two nets that global routing sent over an SRAM. It also
+    found that the separate power shorts come from a Metal4 band in the SRAM's
+    LEF that its layout does not have. Four branches with a trimmed LEF, after
+    Ken Pettit's recipe, and different placement settings are ready to try in
+    CI. The published build still uses 3.1.0.dev4.

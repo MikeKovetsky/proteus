@@ -221,6 +221,15 @@ class Board {
   }
   const std::vector<Record> &records() const { return log_; }
 
+  // ---- the chip's own pins on every clock, before its rising edge, to replay on a netlist: rst_n, ui_in,
+  //      uio_in, uo_out, uio_out, uio_oe
+
+  void trace(bool on) {
+    tracing_ = on;
+    if (on) trace_.clear();
+  }
+  const std::vector<uint8_t> &traced() const { return trace_; }
+
   // ---- the chip's whole state, for the judge's product exploration
 
   const std::vector<uint8_t> &save() {
@@ -262,6 +271,12 @@ class Board {
   // ---- one clock
 
   void tick() {
+    if (tracing_) {
+      top_->eval();
+      const uint8_t now[] = {static_cast<uint8_t>(top_->rst_n), top_->ui_in,   top_->uio_in,
+                             top_->uo_out,                      top_->uio_out, top_->uio_oe};
+      trace_.insert(trace_.end(), now, now + sizeof now);
+    }
     top_->clk = 1;
     top_->eval();
     top_->clk = 0;
@@ -525,6 +540,8 @@ class Board {
   uint8_t drove_ = 0, low_half_ = 0;
   bool listening_ = false, half_ = false;
   int hear_in_ = 0, gap_ = 4;
+  bool tracing_ = false;
+  std::vector<uint8_t> trace_;
   std::vector<uint8_t> heard_[2], given_[2], early_;
   int kind_ = DEV_NONE, delay_ = 0;
   Table t_;
@@ -594,6 +611,12 @@ size_t brd_heard(void *b, int port, const void **p) {
 void brd_get(void *b, uint64_t *out) { static_cast<Board *>(b)->get(out); }
 void brd_clear(void *b) { static_cast<Board *>(b)->clear_faults(); }
 void brd_log(void *b, int on) { static_cast<Board *>(b)->log(on); }
+void brd_trace(void *b, int on) { static_cast<Board *>(b)->trace(on); }
+size_t brd_traced(void *b, const void **p) {
+  const auto &v = static_cast<Board *>(b)->traced();
+  *p = v.data();
+  return v.size();
+}
 size_t brd_records(void *b, const void **p) {
   const auto &r = static_cast<Board *>(b)->records();
   *p = r.data();

@@ -2,38 +2,69 @@
 
 *Mike Kovetsky · [Jane Street Protocol Emulator ASIC Competition](https://blog.janestreet.com/protocol-emulator-asic-competition/) · Tiny Tapeout IHP 130 nm CMOS5L · 8×4 tiles*
 
-A controller clocks out three commands, then asks for a message. It gets
-eight characters. On the very next read it gets nothing but ones.
-**The first read changes what the chip must do next.** A recording of
-the first reply would fail on the second read.
+A machine depends on a chip that nobody makes any more. You have one working
+sample and no manual. A programmable chip could take its place. **How would
+you know the copy is right before you pull out the original?**
 
-[Watch the one-minute swap](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
-and [change one bit](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap#try).
-The film follows a simulation. We held the controller and its timing fixed,
-removed the original device and compared every bit the controller sampled.
+Proteus works through that in three steps.
 
-Two programs run on the same Proteus design in succession. First, a probe
-program drives the pins while host software chooses questions and infers
-the device’s states from the replies. The software compiles those states
-into a second program. Now the learner exits. The replacement has ten
-60 MHz clocks per SPI bit at 6 MHz. On each clock one memory row controls
-the pins, updates the working state and selects the next row.
+1. **Ask.** Host software uses Proteus to question the device through its
+   pins. From the answers it writes a program that should behave the same.
+2. **Work beside it.** The original keeps its job. Proteus runs the copy
+   next to it, sends the copy's answers to a spare pin and compares them
+   with the real ones bit by bit. When they differ, the host gets the
+   conversation that led there, corrects the program and tries again.
+3. **Swap.** The original comes out. The controller keeps its code and its
+   clock, and Proteus answers alone.
 
-We tested two kinds of state. The SPI peripheral remembers whether its
-secret has been read. A trading venue remembers how much of each order
-is left and which event wins a tie. Both replacements fit the same
-512-row memory.
+Asking cannot find everything. We drew 160 devices at random. In 32 of them
+a page stays locked until the controller sends the right sequence, and
+nothing on the way shows progress. Here is how many copies matched their
+device in every state it can reach.
 
-| Public experiment | What we kept secret | What we loaded | What the observer compared |
-|---|---|---|---|
-| [Blind SPI swap](examples/blind_swap/) | Unlock sequence, read aliases, message | 109 rows, 3 rules | 3,606 transactions at 6 MHz |
-| [Mystery Exchange](examples/mystery_exchange/) | Two fill schedules and six tie priorities | 261 rows, 3 rules | 12,890 UART events across 2,548 sessions |
+| Devices | After asking | After working beside |
+|---|---:|---:|
+| 128 with nothing fully hidden | 127 | 127 |
+| 32 with a hidden sequence | 0 | **32** |
 
-[Open the offline replays](docs/replays/) to step through these simulated
-experiments. For a protocol designed after the hardware was fixed, see
-[SpanRail](examples/spanrail/). That test uses a hand-written program and
-a synchronous host. The [verification record](#4-verification) identifies
-the exact revision that passed physical design.
+[Section 2](#2-how-do-we-know-the-copy-is-right) explains the test and what
+it cannot show. [Watch the one-minute swap](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap)
+to see step 3, then [change one bit](https://proteus-trading-floor.mkovetsky.chatgpt.site/swap#try)
+of the program and see the controller notice.
+
+Everything here is simulation of the chip's RTL or its gates. Nothing has
+run on a board or on silicon.
+
+## What is new, and what we built on
+
+**New, as far as we could find.** One small chip questions a device, runs
+the learned copy against the original on the same clock edges, and then
+takes its place. It flags a wrong answer by itself, in the transaction where
+it happens, and sends the host the conversation that led there. The copy and
+its monitors are ordinary programs sharing the same 512 rows. The circuit
+has no block for this and did not change. On December 21, 2026 we searched
+for papers and read the front pages of 19 public competition entries, and
+found no chip that does this. That search was limited.
+
+**The ideas we built on.**
+
+* Learning a state machine by asking questions comes from [Dana Angluin's L\*](https://doi.org/10.1016/0890-5401%2887%2990052-6)
+  (1987). We use the classification tree of Kearns and Vazirani, the
+  counterexample search of Rivest and Schapire, and the Wp-method of
+  Fujiwara and others to choose the final tests.
+* Matthias Görgens proposed this kind of learning for a chip in this
+  competition [before we built it](https://github.com/matthiasgoergens/protocol-emulator-notes/blob/master/brainstorm-wild.md)
+  (item 18).
+* Feeding what a running system does back into its learned model is the
+  [never-stop learning](https://ercim-news.ercim.eu/en88/special/never-stop-learning-continuous-validation-of-learned-models-for-evolving-systems-through-monitoring)
+  of Bertolino, Calabrò, Merten and Steffen (2012), for networked software.
+* Schuts, Hooman and Vaandrager [learned models of an old component and its
+  replacement](https://www.mbsd.cs.ru.nl/publications/papers/fvaan/SHV16/SchutsHoomanVaandrager2016.pdf)
+  at Philips (2016) and compared the two.
+* Other entries also chose state machines over instructions, among them
+  [TejasDasa's](https://github.com/TejasDasa/protocol-emulator-asic) and [Ken Pettit's PRISM](https://github.com/kdp1965/ihp-um-janestreet-prism).
+  Our SRAM placement, power stripes and antenna diodes follow
+  [Pettit's published recipe](https://kdp1965.github.io/ihp-um-janestreet-prism/ihp_sram_macro.html).
 
 ## 1. Why a state table
 
@@ -74,12 +105,139 @@ The [architecture](docs/architecture.md) explains the feedback path. The
 [programming guide](docs/programming.md) works through a complete UART and
 shows how to count those turns.
 
-## 2. Can the controller tell we swapped its peripheral?
+## 2. How do we know the copy is right?
 
-A referee chooses a device and records a salted commitment. A restricted
-[learner process](learn/lab/jail.py) can issue probes and read responses.
-The lab keeps the fixture and its answers outside that interface. We freeze
-the recovered model, program and evidence before revealing the secret.
+Step 1 is asking. A restricted [learner process](learn/lab/jail.py) sends
+questions through the chip and sees only the replies. It groups histories
+that behave alike into states, then tries to break its own model until a
+budget runs out. The lab keeps the device and its answers out of reach.
+
+The obvious next step is to swap the copy in and see. In a real machine that
+is a late way to find a mistake. So first we run both.
+
+The copy is the same learned model that would replace the device. We change
+where its answers go, which is pin P5, wired to nothing. The remaining turns
+watch.
+
+| Machine on the chip | SPI | I²C |
+|---|---|---|
+| The copy, answering on P5 | 1 of 3 turns | 1 of 2 turns |
+| Compare P5 with the device's answer as the clock rises | 1 of 3 | 1 of 2, one machine does both |
+| Record the conversation for the host | 1 of 3 | |
+| Rows added by the monitors | up to 40 | 83 to 92 |
+| Fastest bus it can follow | 2 MHz | 400 kHz, or 100 kHz for a long decision |
+
+Try it on two devices whose secret the questions miss.
+
+```sh
+LEARN_JOBS=2 python3 -m learn shadow
+```
+
+The first SPI copy has six states. It agrees with the device for 97
+transactions. In the next one the controller opens the locked page.
+
+| Controller sends | Device answers | Copy would answer |
+|---|---|---|
+| `10` | `FF` | `FF` |
+| `BA` | `00` | **`FF`** |
+| `ED` | `09` | **`FF`** |
+
+The controller got the right answer, because the original gave it. The host
+gets the conversation since the device's last reset. It takes the device
+aside, asks the same thing again, confirms the difference and learns from
+there. The next copy has 38 states. It agrees for 1,000 transactions, and an
+exhaustive comparison of every reachable state then finds no difference.
+
+### 160 devices, chosen by a commit hash
+
+We committed the code first. The hash of [that commit](https://github.com/MikeKovetsky/proteus/commit/1bbfed363802cf09d7fc68a01b92e0fe139d3bff)
+then seeded 160 devices from ten families, so we could not pick easy ones.
+A controller that knows each device's manual used it, and opened the locked
+part in 2.5% of its turns.
+
+| Family, 16 devices each | Exact after asking | Exact after working beside | Refused |
+|---|---:|---:|---:|
+| SPI, registers and banks | 16 | 16 | 0 |
+| SPI, modes | 16 | 16 | 0 |
+| SPI, a key whose progress shows | 16 | 16 | 0 |
+| **SPI, a hidden sequence** | 0 | **16** | 0 |
+| SPI, opcode ranges | 16 | 16 | 0 |
+| I²C, registers | 16 | 16 | 0 |
+| I²C, modes | 16 | 16 | 0 |
+| I²C, a key whose progress shows | 16 | 16 | 0 |
+| **I²C, a hidden sequence** | 0 | **16** | 0 |
+| I²C, address and opcode ranges | 15 | 15 | 1 |
+| All 160 | 127 | 159 | 1 |
+
+Over those runs:
+
+* 158,422 transactions ran beside a device. Every answer on the bus was the
+  device's own, and the chip drove P5 and nothing else.
+* 32 copies gave a wrong answer in use. All 32 were flagged in that same
+  transaction, the earliest in transaction 4 and the latest in 289.
+* No copy was flagged that had made no mistake.
+* Two correct copies left no room for their monitors in the 512 rows, so they
+  were never checked beside the device.
+* One device was refused. It needs a decision that is too slow for 400 kHz,
+  so the software wrote no program.
+
+**Exact** is a strict word here. The checker takes the replacement program on
+RTL and compares it with the device in every state it can reach, for every
+byte and a reset, at one bus speed. It does not cover cut-off bytes, jitter,
+or another device on the same wires.
+
+An [earlier run](https://github.com/MikeKovetsky/proteus/commit/17721619af16e29a5668bd8f68fb2cabeb623ceb)
+on 160 other devices also corrected all 32 hidden ones. A review then found
+that the host could hand the learner the wrong conversation after a device
+reset. We fixed that, added the reviewer's cases to the tests, and drew new
+devices from the new commit. The table shows the second run. Both sets of
+[rows](learn/results/) are public. To repeat it:
+
+```sh
+LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe139d3bff
+```
+
+**On the routed gates.** We recorded every pin of the chip while the first and
+the corrected copies of the same two devices worked beside them. Then we [fed
+those inputs](test/learn/check_gates.py) to the [netlist from the layout](#routed-checks-on-the-revised-core).
+Every output matched on all 1,101,924 clocks, including the flag and the
+answers on P5. This checks what the gates compute, without wire delays.
+
+### What this cannot show
+
+**Quiet is not proof.** The copy is only checked on what the controller
+does. If it never opens the locked page, the copy stays wrong and nothing is
+flagged. How often it does decides everything.
+
+| Controller opens the locked page in | Chance that 1,000 turns never do |
+|---|---:|
+| 2.5% of its turns, as in our run | under 0.1% |
+| 0.5% | 0.7% |
+| 0.2% | 14% |
+| 0.1% | 37% |
+
+* **We designed the ten families,** and improved the learner on earlier
+  draws from them. A device outside them may be refused, or copied wrongly
+  in a way that only its own traffic would show.
+* **The device needs a reset on P4** that always returns it to the same
+  state. A conversation counts only from the last reset, up to 4,096 bus
+  events. A mistake after a longer one is flagged but cannot be replayed.
+* **Correcting a copy takes the device out of service,** for 3 to 14 seconds
+  of chip time in this run. Questions can also write to it.
+* **The host has to keep up while recording.** At 2 MHz that is about 2 µs a
+  byte. If it falls behind, the chip says so and the recording is dropped.
+  The controller never notices.
+* **On I²C the original must be the only target,** because nothing on the
+  wires says who acknowledged.
+* **The replacement is compiled again** from the same model, without the
+  monitors, and runs faster. Beside the original, SPI goes up to 2 MHz.
+  Alone, the public copy runs at 6 MHz.
+
+## 3. Can the controller tell we swapped its peripheral?
+
+This is the last step on its own, with a secret we did not know. A referee
+chooses a device and records a salted commitment. We freeze the recovered
+model, program and evidence before revealing the secret.
 A reviewer can keep the receipt digest and replay the hardware comparison.
 
 ```sh
@@ -142,86 +300,6 @@ now covers the entire frame. At 60 MHz the public clone needs two clocks
 after the last SCK fall, ten deselected and ten from selection to the
 first rising edge. Bytes under one selection still run at 6 MHz.
 
-## 3. What if the peripheral is an exchange?
-
-A buy can fill just as a cancel arrives. A retry can deliver the same event
-twice. Equal quantities can also mean two genuine fills. We wanted a client
-test that could control the first problem to the clock and distinguish the
-other two from the wire history.
-
-```sh
-make -C examples/mystery_exchange demo
-make -C examples/mystery_exchange replay
-```
-
-The [venue](examples/mystery_exchange/rtl/venue.sv) starts with two 100-share
-buys. Each fills in three pieces. There are 82,944 possible combinations of
-sizes and tie rules. A stock Proteus UART program decodes the fixture’s
-sampled replies through a digital simulation bridge. The [same classification
-tree](learn/host/learner.py) used for SPI gets six inputs, covering either
-order and a cancel one clock early, tied or one clock late. It sees one
-opaque reply byte per race.
-
-From 1,390 queries and 5,589 replies the learner inferred 16 states. The
-[compiler](examples/mystery_exchange/silicon.py) consumes those transitions.
-The replacement stores progress in its program counter and uses a separate
-register for the specified resend operation. A second Proteus supplies the
-race edges. The host never chooses the winner.
-
-![The second race ends at 40 shares on a tie and 80 shares if the cancel arrives one clock later.](docs/img/one-clock.svg)
-
-On the public card, order 1 fills in clips of 40, 40 and 20. The cancel wins
-the second tie. On the late path the wire tells this story.
-
-| Byte in hex | What changed | Position |
-|---|---|---:|
-| `24` | First execution buys 40 | 40 |
-| `44` | A new revision buys another 40 | 80 |
-| `44` | The venue resends the same execution | 80 |
-| `72` | The last 20 are canceled | 80 |
-
-**How do we check the next state?** After a race, cancel both outstanding
-balances. The two answers uniquely identify each of the 16 states. The
-revealed arithmetic model agrees on 96 transitions, and the distinguishing
-answers establish minimality for the six-input model. In RTL we tried every
-state, both orders and all 33 offsets from −16 to +16 clocks, with and
-without a resend. Of 1,056 combinations, 960 use offsets withheld from the
-learner. Flipping bit 32 in row 165 produced a well-framed but incorrect `25`.
-
-**Can we break a client?** We captured every nonempty history through three
-actions, including resends, and replayed the shortest failure for each of
-four planted faults on both circuits. Deduplicating by size loses 40 shares
-in the example. Booking every event adds 40. The other two faults count only
-the first execution or share one revision number between orders.
-
-We also replayed all 399 histories through [Qubx 5.9.0](examples/mystery_exchange/#offline-qubx)
-offline. Positions and deals were correct in both notification orders. With
-the fill delivered before the stale-cancel rejection, a resend changed order
-status in 40 histories. Reversing the notifications produced zero such
-changes. Varying event timestamps independently of delivery order preserved
-that result. All 1,596 combinations had the expected position. This
-observation depends on the adapter and the account reducer.
-It establishes neither an upstream defect nor a market frequency.
-
-### Where a decision becomes irrevocable
-
-The [single-order exchange](examples/adversarial_exchange/) isolates the race.
-The verdict appears four clocks after the first pad edge, including input
-synchronization. Serial reporting comes later. In a separate exposure check,
-two buys of 60 each pass a per-order check before either fills. Reserving
-pending buys keeps exposure at 60 under a 100-share cap.
-
-The [two-machine order gate](examples/qubx_risk_gate/) brings the same
-question to a serial link. Interrupting a UART byte can leave a receiver
-with a valid but altered order. We made the four data bytes tentative. A
-fifth byte commits the order after the final kill check. At kill offset 700
-the receiver sees `4F 01 82` and a framing error. The next cancel succeeds
-after rearming. The test covers 1,024 offsets during transmission. A separate
-receive test found that releasing a kill after acknowledgment could revive
-the same request. The gate now drains that frame and rejects it even if
-the input has already rearmed. It charges a successful order to the refill
-interval containing the commit byte's start. A later kill cannot recall it.
-
 ## 4. Verification
 
 We compared the core with its cycle model for **3,054,352 clocks**. Then
@@ -255,7 +333,8 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 | I2C direct and repeated-START reads | 4/4 | `make -C test i2c-commands` |
 | Historical v1 gap suite | 4/5, conflicting I2C command | `cd test && make -B COCOTB_TEST_MODULES=known_gaps` |
 | Independent UART, SPI and I2C oracles | 6/6 | `cd test/oracle && make -B` |
-| Learner and replacement | 100/100, including 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
+| Learner, shadow mode and replacement, 2026-12-22 | 115/115, including 15 shadow tests, 56 SPI timing cases and the 27 MHz clock check | `LEARN_JOBS=2 make -C test/learn` |
+| [Shadow mode](learn/) on 160 devices seeded from 1bbfed3, 2026-12-22 | 127/160 exact after asking and 159/160 after working beside, 1 refused, 0 wrong. 32/32 mistakes flagged in their transaction over 158,422 transactions. Shadow mode also matched RTL on the routed netlist for 1,101,924 clocks | `LEARN_JOBS=2 python3 -m learn shadow --draw 16 1bbfed363802cf09d7fc68a01b92e0fe139d3bff` |
 | Public blind SPI rehearsal | 3,606 transactions, 809 reachable RTL pairs, 206,674 transitions and resets at 6 MHz. Both negative controls detected | `LEARN_JOBS=2 python3 -m learn.challenge demo --card examples/blind_swap/example.json --general --exhaustive` |
 | [SpanRail](examples/spanrail/) with synchronous host, 2026-12-13 | 36/36 public tests covering 99 pin traces over 26,063,779 ticks. [73/73 sealed traces on the first run](examples/spanrail/results/result.json) using the RTL and compiler at `60922cf` | `LEARN_JOBS=2 make -C examples/spanrail test`<br>`python3 -m examples.spanrail.verify` |
 | Lockstep and mutation | 324/324 traces, 3,054,352 clocks, 23/23 mutants detected, 1/1 malformed-input regression | `make -C test mutants` |
@@ -280,10 +359,11 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 
 ### Routed checks on the revised core
 
-[Commit `60922cf`](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815)
-includes selected SPI reset and the trace-truncation flag. Tiny Tapeout
-precheck and [130/130 routed functional tests](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150967681017)
-passed. The [extracted timing report](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150954088699)
+The [layout of `8f57404`](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721)
+has the current RTL. Rebuilding it for [`c18952b`](https://github.com/MikeKovetsky/proteus/actions/runs/50975440624)
+gave the same routed netlist, byte for byte. [Tiny Tapeout's precheck](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152171065648)
+and [130/130 routed functional tests](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152171065666)
+passed. The [extracted timing report](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152146645282)
 gave these worst slacks at the 60 MHz target.
 
 | Corner | Setup (ns) | Hold (ns) | Maximum-fanout warnings |
@@ -299,6 +379,16 @@ clock tree leaves and eight to SRAM write-mask paths using the final
 netlist and each corner’s `checks.rpt` in the `GDS_logs` artifact.
 Loads ranged from 10 to 17. The earlier utilization
 figure measures placement within the 8×4 allocation at `2cae77c`.
+
+**The report also lists 16,012 power-grid violations.** They come from
+stage 21, which draws the power grid and checks it at once. At that point
+the stripes over the two SRAMs are missing, because the next stage
+[adds them](librelane_plugin_proteus/). The check after routing, stage 59,
+finds every VPWR and VGND shape connected and a worst voltage drop of
+0.30 mV. Magic also counts 72 illegal overlaps between those
+stripes and a Metal4 keep-out in the SRAM's LEF outline. The SRAM's own
+layout has no Metal4 there. DRC, LVS and precheck passed.
+
 The local [mapped netlist](test/README.md#gate-level-simulation)
 uses functional IHP models with zero delay. The reset check follows each
 flop’s asynchronous reset to the synchronizer and catches a disconnected
@@ -327,44 +417,40 @@ text. Run the listed commands to reproduce the measurements.
   rates through 3 Mbaud, SPI controller modes 0–3, mode 0 targets, 1-Wire,
   PS/2 receive and WS2812B transmit.
 
-## 5. What happened on a protocol we didn't choose?
+## 5. What happened on protocols it wasn't built for?
 
-The SPI and exchange fixtures belong to families we designed. For a separate
-test of programmability, an isolated GPT-6.3 Astra session chose a peripheral
-and froze its grader before the implementation team saw the specification.
-It chose [SpanRail](examples/spanrail/), which gates a camera and light over
-two queues of conveyor spans. A belt step on the exact tick of an append
-sees the old queue. A step one tick later can start the new span.
+**A conveyor we did not design.** An isolated GPT-6.3 Astra session chose a
+peripheral and froze its grader before the implementation team saw the
+specification. It chose [SpanRail](examples/spanrail/), which gates a camera
+and light over two queues of conveyor spans. A belt step on the exact tick
+of an append sees the old queue. A step one tick later can start the new span.
 
 Our hand-written 403-row program and a synchronous host passed
 [73 of 73 hidden traces on the first run](examples/spanrail/results/result.json).
 The [frozen candidate](examples/spanrail/results/candidate.json) uses the
-same RTL and compiler. Proteus samples the serial bus, checks parity and
-timeouts, timestamps commits and drives every output. The host uses the
-trace recorder for reset and travel, orders the events and manages the
-queues. Reversing the on-chip parity branch broke the public example.
+same RTL and compiler. The host does real work here. It orders the events
+and manages the queues, while Proteus samples the bus, checks parity and
+timeouts, and drives every output. The simulation gave the host one decision
+every 60 MHz clock, which a physical host still has to show.
 
-This experiment also exposed a limit. Five inputs can each decide a gate
-edge. A machine sees four at most, and sharing turns can hide a one-tick
-deadline difference. The [input cases and argument](examples/spanrail/limits.py)
-spell out the assumptions. The simulation gave the host one decision every
-60 MHz clock. A physical host still has to demonstrate that timing.
+**An exchange, where one clock decides.** A buy can fill just as its cancel
+arrives. In the [Mystery Exchange](examples/mystery_exchange/) the same
+learner recovered two fill schedules and six tie rules from serial replies.
+The 261-row replacement matched the original venue on 12,890 event bytes.
+Moving a cancel by one 60 MHz clock changes the purchase from 40 to 80
+shares, and the replacement reproduces that. The example's guide has the
+method, the client faults it finds and the limits.
+
+**More programs.** The [library](docs/info.md#the-programs) covers UART up to
+3 Mbaud, SPI modes 0–3, I²C, 1-Wire, PS/2, WS2812B, low-speed USB and
+10BASE-T. The [examples folder](examples/) holds side projects, including a
+Star Battle solver and a playable exchange in Minecraft.
 
 ### What would make the evidence stronger?
 
-Learning a new device from observations remains a separate challenge.
-The [first frozen host](learn/results/families.jsonl)
-made 106 exact copies, refused 15 devices and missed behavior in 39.
-Seven misses involved an ordinary bank switch that became visible only
-on a later read. A general warning accompanied correct and incorrect copies.
-The controller swap gives us a separate way to catch wrong answers. These 160 cases are now development data. The [archive](learn/lab/families.py)
-pins their seed and checks the historical host.
-
-Check the [GDS run for the candidate commit](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
-and review its timing and fanout reports. Bring up the
-[Pico 2 and Tang Nano 9K](fpga/tang_nano_9k/WIRING.md), measure timing and
-repeat the swap on real pins. Human review and competition submission remain
-open. No results here come from a physical board or fabricated silicon.
+A board. Bring up the [Pico 2 and Tang Nano 9K](fpga/tang_nano_9k/WIRING.md),
+measure the timing and repeat both the shadow run and the swap on real pins.
+Human review and the competition submission are also open.
 
 ## 6. How we used AI
 
@@ -378,6 +464,10 @@ and recorded pin transitions come from the Verilator test. The separate
 SpanRail design and referee sessions were AI sessions under the same local
 account. The [public records](examples/spanrail/#how-the-blind-run-was-kept-separate)
 document that procedure and its limits.
+
+Claude Code proposed shadow mode when Mike asked what to build next, and
+built it. A separate Claude agent then attacked the claim on RTL and
+reproduced four faults in the host software, which are fixed and tested.
 
 Agents built the simulator candidates, RTL, compiler, learning lab, protocol
 oracles, physical design changes, FPGA port and documentation. Separate

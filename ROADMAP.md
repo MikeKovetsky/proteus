@@ -1,14 +1,35 @@
 # Proteus submission roadmap
 
-**Goal for December 20, 2026** · A reviewer can open one public commit,
-watch the swap, reproduce it and check the chip’s layout results.
-Keep the current RTL and compiler stable unless a defect affects
+**Goal** · A reviewer opens one public commit, sees a copy checked beside
+its original and then swapped in, reproduces both and checks the chip’s
+layout results. Keep the RTL and compiler stable unless a defect affects
 correctness or signoff.
 
 **[Jane Street deadline](https://blog.janestreet.com/protocol-emulator-asic-competition/)** ·
 January 18, 2027 at 11:59 pm AoE, or January 19 at 3:59 am Pacific.
 Aim to submit at least 72 hours early. On December 14 the organizer’s
 form was for updates only. The final entry form is still pending.
+
+## Now · December 22
+
+- [x] **Shadow mode.** The copy works beside the original, and a caught
+  mistake corrects it. [Results and limits](WRITEUP.md#2-how-do-we-know-the-copy-is-right).
+- [x] **Write-up.** It leads with shadow mode, says what is new, credits
+  earlier work and explains the layout warnings. Side projects moved to
+  one line in the README.
+- [ ] **Layout on LibreLane 3.1.0rc1.** Tiny Tapeout’s current default failed
+  on two nets crossing an SRAM. Four fixes are ready to try in CI. The
+  pinned 3.1.0.dev4 build still passes.
+- [ ] **CAN, JTAG and SWD from the docs alone.** The sealed scenarios are
+  written and reviewed. Mike accepts the scenario sheet, then a fresh
+  agent gets one scored run.
+- [ ] **Mike reads the [write-up](WRITEUP.md)** and approves its claims and
+  [AI disclosure](WRITEUP.md#6-how-we-used-ai).
+- [ ] **Boards.** Needed for the first physical result. See
+  [the bench plan](#hardware-in-parallel--start-when-the-boards-arrive).
+- [ ] **Submit** when the form opens.
+
+The sections below record the plan and checks from December 14 to 20.
 
 ## Starting point · December 14
 
@@ -70,6 +91,7 @@ and submits the entry. A fresh reader checks the explanation.
 
 | Judge’s question | Evidence to put in reach |
 |---|---|
+| How do you know the copy is right? | [Shadow mode](learn/#let-the-copy-work-beside-the-original) · The copy runs beside the original, which keeps answering. The chip flags a difference in the transaction where it happens. The host corrects the copy from that conversation. |
 | Can the chip stand in for a device? | [Blind SPI swap](examples/blind_swap/) · Host software learns a constrained device through pin traffic. Once loaded, Proteus answers on its own. The controller catches a one-bit fault. |
 | Why does the hardware matter? | [Mystery Exchange](examples/mystery_exchange/) · Moving a cancel by one 60 MHz clock changes the purchase from 40 to 80 shares. The replacement matched 12,890 event bytes in simulation. |
 | Can it handle an unfamiliar protocol? | [SpanRail](examples/spanrail/#how-the-blind-run-was-kept-separate) · An isolated AI session designed the protocol. A hand-written program **with a synchronous host** passed 73/73 sealed traces on its first run. The public check verifies records and the rebuilt image. |

@@ -14,6 +14,7 @@
 <link rel="preload" href="proteus.webp" as="image">
 <link rel="stylesheet" href="swap.css">
 <script src="swap-data.js" defer></script>
+<script src="beside-data.js" defer></script>
 <script src="swap.js" defer></script>
 </head>
 <body id="overview">
@@ -136,15 +137,34 @@
       <p>The machine’s controller reads the wire six million times a second. Even the right bit is useless if it arrives late.</p>
     </div>
     <div class="steps">
-      <div><span class="step-icon"><svg class="icon"><use href="#pulse"/></svg></span><h3>Probe the original</h3><p>Our software knows the SPI interface and the device family. It sends 3,328 queries through Proteus to discover the commands and a hidden message.</p></div>
-      <div><span class="step-icon"><svg class="icon"><use href="#layers"/></svg></span><h3>Program Proteus</h3><p>The software turns the replies into a 109-row program. Each clock tick, one row tells Proteus how to drive its pins and which row to read next.</p></div>
-      <div><span class="step-icon"><svg class="icon"><use href="#cpu"/></svg></span><h3>Make the swap</h3><p>We disconnect the original and stop the learning software. The same controller repeats the test. Proteus answers on its own.</p></div>
+      <div><span class="step-icon"><svg class="icon"><use href="#pulse"/></svg></span><h3>Ask the original</h3><p>Our software knows the SPI interface and the device family. It sends thousands of queries through Proteus to work out what the device does.</p></div>
+      <div><span class="step-icon"><svg class="icon"><use href="#layers"/></svg></span><h3>Work beside it</h3><p>The software turns the replies into a program. First, Proteus runs that copy next to the original and compares every bit.</p></div>
+      <div><span class="step-icon"><svg class="icon"><use href="#cpu"/></svg></span><h3>Make the swap</h3><p>We disconnect the original and stop the learning software. The same controller repeats the test. In the film, Proteus answers alone from a 109-row program.</p></div>
+    </div>
+  </section>
+  <section id="beside" class="bench" aria-labelledby="beside-title">
+    <div class="wrap trial">
+      <div>
+        <p class="label"><span class="circuit-line"></span>Before the swap</p>
+        <h2 id="beside-title">Let them work <br>side by side.</h2>
+        <p>The original keeps answering the controller. Proteus runs its copy on a spare pin and compares the two. This device hides a page that asking alone did not find.</p>
+        <button type="button" class="button primary" id="teach" disabled>Correct the copy</button>
+      </div>
+      <div class="monitor" id="pair">
+        <div class="monitor-top"><span>Same clock, two answers</span><span>SPI &nbsp; / &nbsp; 2 MHz</span></div>
+        <table class="talk">
+          <thead><tr><th scope="col"><span class="sr">Transaction</span></th><th scope="col">Controller</th><th scope="col">Original</th><th scope="col">Copy</th></tr></thead>
+          <tbody id="talk"></tbody>
+        </table>
+        <div class="result" role="status"><strong id="caught"></strong><p id="lesson"></p></div>
+        <noscript>Enable JavaScript to compare the two chips.</noscript>
+      </div>
     </div>
   </section>
   <section id="try" class="bench" aria-labelledby="title">
     <div class="wrap trial">
       <div>
-        <p class="label"><span class="circuit-line"></span>Recorded SPI test</p>
+        <p class="label"><span class="circuit-line"></span>After the swap</p>
         <h2 id="title">Can you catch <br>the swap?</h2>
         <p>Three commands unlock a message the controller can read only once. Flip a memory bit to compare two recordings of the same test.</p>
         <button type="button" class="button primary" id="change" disabled>Flip one bit in Proteus</button>
