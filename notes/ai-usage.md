@@ -983,3 +983,15 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     to 212 and the fanout warnings from 147 to 8 a corner. Before the merge,
     shadow mode and the CAN, JTAG and SWD programs were replayed on the new
     netlist and matched on every clock.
+
+96. **The docs in plainer language, 22 December 2026.** Mike asked for Neon
+    to write all the docs in a human language. Gemini 4 Neon rewrote 31
+    files, the write-up included, from a brief by Claude Code. A script
+    compared numbers, links, code and table rows with the old text. It
+    can't judge meaning, so Claude Code read the write-up and README
+    against the old ones, and four Claude agents read the other 29 files.
+    They found about 200 sentences that now said something else, and
+    restored them. One said "briefly" where the old text gave 3 to 14
+    seconds. One in the wiring guide would have joined two outputs. The
+    rewrite had also broken two self-checks that CI doesn't run, and both
+    pass again. Mike has not read the result.

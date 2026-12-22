@@ -1,18 +1,24 @@
 # Bring up Proteus on a Tang Nano 9K and Pico 2
 
-The FPGA runs the Proteus core with a [Gowin memory wrapper](sram_gowin.v).
-The Pico 2 loads programs through the [same nibble link](../../docs/info.md#the-host-link)
-used in simulation. One setup connects the order gate to a UART. Another
-lets Proteus probe a disposable peripheral and later answer in its place.
+This guide covers running Proteus on a Tang Nano 9K FPGA paired with a
+Raspberry Pi Pico 2 host. The FPGA instantiates the Proteus core with a
+[Gowin block-RAM wrapper](sram_gowin.v), and the Pico 2 loads protocol
+programs over the [same nibble host link](../../docs/info.md#the-host-link)
+used in simulation. One setup connects the order risk gate to a UART.
+Another lets Proteus probe a disposable SPI or I2C peripheral and later
+answer in its place.
 
-**Physical bring-up is pending.** The default [build](Makefile) uses the
-27 MHz crystal. The final `pnr_report.json` reports a 28.12 MHz routed
-estimate with 5,403 LUT4s, 2,279 DFFs and eight BSRAMs. The 60 MHz ASIC timing examples require
-different counts and rates. The host mocks check firmware logic only.
+**Physical bring-up has not been run yet.** The default [Makefile](Makefile)
+clocks the FPGA from its 27 MHz crystal; its final `pnr_report.json` reports
+a 28.12 MHz routed estimate using 5,403 LUT4s, 2,279 DFFs, and eight BSRAMs.
+Because the ASIC examples target 60 MHz, their timing constants and bus rates
+must be rescaled for 27 MHz, and the current Pico mock tests verify firmware
+logic only.
 
 ## Build before connecting a target
 
-From the repository root with the OSS CAD Suite installed, run
+From the repository root with the OSS CAD Suite active, build the bitstream
+and run the Pico host unit tests:
 
 ```sh
 source ~/oss-cad-suite/environment
@@ -20,29 +26,32 @@ make -C fpga/tang_nano_9k bitstream
 python3 fpga/tang_nano_9k/test_pico2_host.py
 ```
 
-The build uses Yosys, nextpnr-himbaechel and gowin_pack. Check the
-`clk_sys` result in `build/pll0-27MHz/nextpnr.log`. The programming file
-is `build/pll0-27MHz/proteus_tang9k.fs` under this directory. Clock
-experiments such as `USE_PLL=1 FREQ=60` use their own directory,
-`build/pll1-60MHz/`. The PLL selects a 60 MHz clock. Changing `FREQ`
-alone changes the timing constraint. Supply the same options to the
-build and programming targets to select the same bitstream.
+The flow runs Yosys, nextpnr-himbaechel, and gowin_pack. Check the reported
+`clk_sys` frequency in `build/pll0-27MHz/nextpnr.log`; the output bitstream
+lands at `build/pll0-27MHz/proteus_tang9k.fs` inside this directory. Clock
+experiments such as `USE_PLL=1 FREQ=60` build into their own directory
+(`build/pll1-60MHz/`), where the PLL selects a 60 MHz clock and
+changing `FREQ` alone adjusts only the timing constraint. Pass identical
+options when building and programming so you load the matching bitstream.
 
 ## Prepare the board
 
-Power down before changing wiring. Use common ground and power each board from
-its own USB connector. **Leave their 3.3 V regulator outputs separate.** Supply a
-compatible peripheral from one suitable supply only. Check its voltage and current
-requirements against the [Pico 2 datasheet](https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf).
-The table uses FPGA pin numbers and Pico GPIO numbers. Keep 3.3 V signals off
-[Bank 3 pins 79–86, which use 1.8 V](https://wiki.sipeed.com/hardware/zh/tang/Tang-Nano-9K/examples/lushaylabs/1_installation_getting_started/installation_getting_started.html).
-Check the [constraints](tang_nano_9k.cst) against your board revision.
+Always power both boards down before changing wires. Share a common ground
+and power each board from its own USB port. **Never tie their 3.3 V regulator
+outputs together.** Power a compatible peripheral from one suitable supply
+only, after checking its voltage and current requirements against the [Pico 2
+datasheet](https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf).
+The pin tables below list Tang Nano 9K FPGA pin numbers alongside suggested
+Pico 2 GPIO numbers; keep 3.3 V signals off [Bank 3 pins 79–86, which are
+1.8 V](https://wiki.sipeed.com/hardware/zh/tang/Tang-Nano-9K/examples/lushaylabs/1_installation_getting_started/installation_getting_started.html),
+and double-check [tang_nano_9k.cst](tang_nano_9k.cst) against your board
+revision.
 
-After checking the connections below, power up and load volatile SRAM
-over USB with `make -C fpga/tang_nano_9k sram`. This uses openFPGALoader.
-Repeat after power loss. A second, separate load through the Pico puts
-the **protocol program** into the running FPGA. Check RUNNING before
-driving a transaction.
+Once you have checked the connections below, power up and load the FPGA's
+volatile SRAM over USB with `make -C fpga/tang_nano_9k sram` (via
+openFPGALoader; repeat after any power cycle). Next, use the Pico 2 to load
+the **protocol program** into the running FPGA and verify RUNNING goes high
+before sending bus traffic.
 
 ## Host link for both modes
 
@@ -68,10 +77,11 @@ driving a transaction.
 
 ## Select one protocol wiring
 
-Connect the host link first. Then choose **one** protocol column. The
-function and direction of P4 depend on the image. A probe drives target
-reset. A replacement receives reset from its controller. The order gate
-receives a kill input. Disconnect incompatible drivers before changing roles.
+Wire the host link first, then pick **one** protocol column from the table
+below. Pay close attention to P4 because its function and direction depend on
+the image: a probe drives target reset, a replacement receives reset from its
+controller, and the order gate reads a kill signal. Disconnect incompatible
+drivers before switching roles.
 
 | Proteus | FPGA | Order gate with Pico bridge | SPI probe | SPI beside the original | I2C probe |
 |---|---|---|---|---|---|
@@ -85,39 +95,45 @@ receives a kill input. Disconnect incompatible drivers before changing roles.
 
 ### Order gate
 
-1. With the FPGA protocol pins disconnected, loop GP16 to GP17 to check
-   [UART0](https://github.com/micropython/micropython/blob/master/ports/rp2/machine_uart.c#L64-L72)
-   at 1,350,000 baud, 8N1. Remove that loopback before connecting P0 and P1.
-2. Use [pico2_host.py](pico2_host.py) as the Pico's MicroPython entry point. By
-   default GP21 is an input with a pull-up. Use S2 or a switch to ground for kill.
-   Never short a driven pin or a supply to ground. For software kill use
-   `Pico2Host(drive_kill=True)` with GP21 as the only external driver and no
-   grounding switch. S2 overrides the FPGA's input internally.
-3. With pyserial installed, run
+1. With the FPGA protocol pins disconnected, wire GP16 directly to GP17 to
+   verify [UART0](https://github.com/micropython/micropython/blob/master/ports/rp2/machine_uart.c#L64-L72)
+   at 1,350,000 baud (8N1), then remove that loopback before wiring P0 and P1.
+2. Run [pico2_host.py](pico2_host.py) as the MicroPython entry point on the
+   Pico 2. By default GP21 is an input with an internal pull-up. Assert
+   kill with button S2 or a switch to ground, and never short a driven
+   pin or a supply to ground. For software-driven kills, pass
+   `Pico2Host(drive_kill=True)` with GP21 as the sole external driver and no
+   grounding switch; button S2 still overrides the FPGA input internally.
+3. With pyserial installed, launch
    `python3 examples/qubx_risk_gate/demo_tui.py --serial /dev/tty.usbmodem...`
-   using the actual port. PING must report protocol 2 and 27,000,000 Hz.
-   Check RUNNING after LOAD, then verify the [five-byte committed reply](../../examples/qubx_risk_gate/README.md)
-   with an independent receiver. A UART loopback alone cannot pass this check.
-   The bridge rejects scheduled kills and reports unavailable delays as -1.
-   The refill window is about 889 µs. USB and interpreter delays affect burst tests.
+   with your serial device path. Confirm PING reports protocol 2 and
+   27,000,000 Hz, check RUNNING after LOAD, and verify the [five-byte
+   committed reply](../../examples/qubx_risk_gate/README.md) with an
+   independent receiver (a bare UART loopback cannot satisfy that check).
+   Note that the bridge rejects scheduled kills and returns -1 for
+   unavailable delays. The gate's refill window is roughly 889 µs, and USB
+   and interpreter delays affect burst tests.
 
 ### Learning a device
 
-For the [judge-chosen SPI swap](../../examples/blind_swap/), use the dedicated
-USB bridge and the 135 kHz probe image. The guide separates the controller,
-the disposable RP2040 target and the FPGA at each power cycle. The following
-instructions cover direct use of the general learner.
+If you are running the [judge-chosen SPI swap](../../examples/blind_swap/),
+use its dedicated USB bridge and 135 kHz probe image. That guide keeps the
+controller, disposable RP2040 target, and FPGA separate at each power cycle.
+The steps below cover invoking the general learner directly.
 
-Disconnect the order-gate wiring, including GP16 and the kill switch. Leave GP0–15
-and GP18 connected. Use the Pico as a nibble-link host only. The FPGA drives P4
-during probing. For I2C, fit pull-ups appropriate for the bus capacitance and supply.
-Copy the `learn` and `learn/host` package files including generated `probes.py` to the Pico.
+Remove all order-gate wires (including GP16 and any kill switch) while
+keeping GP0–15 and GP18 wired so the Pico acts purely as a nibble-link host.
+During probing, the FPGA drives P4; for I2C, install pull-up resistors sized
+for your bus capacitance and supply voltage. Copy `learn` and `learn/host`
+(including the generated `probes.py`) onto the Pico.
 
-**Only probe a disposable, deterministic target with a working active-low reset.**
-The learner issues arbitrary writes and can change retained state. Check the exact
-flash part and package before assigning a reset pin. The [LM75A pinout](https://www.nxp.com/docs/en/data-sheet/LM75A.pdf#page=3)
-has no reset input. Leave P4 disconnected for a separate read-only sensor test.
-A changing temperature reading cannot establish repeatable replacement.
+**Only probe a disposable, deterministic target with a working active-low
+reset.** The learner sends arbitrary writes and can change retained state.
+Check the exact flash chip and package before wiring reset. The [LM75A
+pinout](https://www.nxp.com/docs/en/data-sheet/LM75A.pdf#page=3)
+has no reset pin, so leave P4 disconnected for a separate read-only sensor
+test. A changing temperature reading cannot establish repeatable
+replacement.
 
 ```python
 from pico2_host import Pico2Host
@@ -130,32 +146,37 @@ print(result["ok"], result["reason"], result["stats"])
 
 ### Working beside the original
 
-[Shadow mode](../../learn/#let-the-copy-work-beside-the-original) keeps the
-original on the bus. The controller drives SCK, MOSI, CS and nRESET, the
-original drives MISO, and Proteus only listens on those five wires. Its own
-answer goes to P5. Ask for the shadow image with
-`session.run({"bus": "spi", "shadow": 1}, link)`. **Connect the controller
-only after that image runs**, because the probe image drives the same wires.
+[Shadow mode](../../learn/#let-the-copy-work-beside-the-original) leaves the
+original peripheral wired to the live bus. The controller drives SCK, MOSI,
+CS, and nRESET, the original drives MISO, and Proteus listens passively on
+those five lines. It drives its own answer onto P5, which must stay
+unconnected. Request a shadow image via
+`session.run({"bus": "spi", "shadow": 1}, link)`, and **wait until that shadow image is running before connecting the
+controller**, because the probe image drives those same wires.
 
-At 27 MHz the shadow follows SPI at 900 kHz at most, or slower if the copy's
-decisions are long. The result's `shadow` entry gives the rate and the
-timing. I2C has no shadow at this clock.
+At 27 MHz, shadow mode tracks SPI up to 900 kHz (or slower if the learned
+copy has a long decision path; check `shadow` in the run result for the
+exact rate and timing). I2C shadow mode is not supported at 27 MHz.
 
-**The Pico must keep up too.** Every byte on the bus is recorded as two, so
-the host has 8 / f to read each pair. At 900 kHz that is 4.4 µs a recorded
-byte, and at 100 kHz it is 40 µs. MicroPython's time for a byte is not
-measured yet. Start the controller at 100 kHz or below. If OVERFLOW lights,
-the bus is unharmed and that recording is dropped, so slow the controller.
-`python3 -m learn shadow --draw 4 HASH --tang` runs shadow mode at this
-clock in simulation. No board has run it.
+**Make sure the Pico host can keep up with the recording stream.** Each bus
+byte produces two recorded bytes, giving the host 8 / f seconds per pair:
+4.4 µs per recorded byte at 900 kHz, or 40 µs at 100 kHz. Because
+MicroPython's per-byte read speed has not been benchmarked on hardware yet,
+start the controller at 100 kHz or slower. If OVERFLOW asserts, the live bus
+stays untouched and only the trace is dropped, signaling you to lower the
+bus clock. You can preview 27 MHz shadow mode in simulation with
+`python3 -m learn shadow --draw 4 HASH --tang`; nothing has run on a board
+yet.
 
 ### Clocks and rates
 
-The 27 MHz link selects SPI probes at 1,500 kHz by default (750 kHz also
-available), or I2C at 100 kHz with `{"bus": "i2c"}`. A conflicting clock is refused.
-Check the returned bounds, warnings and image before disconnecting the target and
-loading a replacement. The probe and clone checks use simulation. Pico memory use,
-real bus timing and the full swap still need measurement.
+On the 27 MHz profile, the host defaults to 1,500 kHz for SPI probing
+(750 kHz is also supported) or 100 kHz for I2C (`{"bus": "i2c"}`), and
+refuses conflicting clock settings. Inspect the returned timing bounds,
+warnings, and image before disconnecting the original target to test a
+replacement. All probe and replacement checks so far come from simulation;
+Pico RAM headroom, physical bus timing, and a full hardware swap still need
+to be measured.
 
 ## First checks if a test fails
 
@@ -180,6 +201,6 @@ real bus timing and the full swap still need measurement.
 | **Button S1** | 4 | Active-low hardware reset. Reload the program after release |
 | **Button S2** | 3 | Force the FPGA’s sampled P4 low while held |
 
-The [top-level logic](tang_nano_9k_top.v) stretches LEDs 1–3 for about
-155 ms at 27 MHz. They indicate activity. Measure timing with a separate
-instrument.
+The [FPGA top level](tang_nano_9k_top.v) pulse-stretches LEDs 1–3 for
+roughly 155 ms at 27 MHz so brief bursts stay visible; use an oscilloscope or
+logic analyzer to measure actual signal timing.

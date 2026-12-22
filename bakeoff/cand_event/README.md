@@ -1,42 +1,51 @@
 # Event machine · Let the edge trigger the work
 
-This [architecture experiment](../) gives each of two lanes six helpers.
-An instruction waits for an event and for its operands. When it fires,
-the helpers keep time while the program handles framing, lengths, errors
-and packet boundaries. At 10 Mbit/s the helper has three clocks to produce
-each half of a Manchester bit.
+This [bake-off candidate](../) takes a helper-first approach: each of two
+execution lanes owns six configurable hardware helpers, and each instruction
+blocks until both its triggering event and its operands are ready. While the
+helpers handle bit-level timing on the wire (for example, producing each
+half of a 10 Mbit/s Manchester bit in three clocks), the program manages
+framing, lengths, errors, and packet boundaries.
 
-Run this **cycle model** from the repository root with Python 3.9 or later.
+Run this **cycle model** from the repository root with Python 3.9 or later:
 
 ```sh
 python3 -m bakeoff.run --candidate cand_event --strict
 python3 -m bakeoff.cand_event.selfcheck
 ```
 
-All 14 common scenarios pass. The self-check exercises concurrent lanes,
-receive phase, timing limits and the estimated budget. For a compact
-example, follow [Ethernet receive](programs/eth10_rx.s) from sampler
-configuration to frame completion. Its strict phase requirement and the
-SPI target’s response limit illustrate the cost of relying on helpers.
-The [selected table design](../../docs/architecture.md) puts the next
-decision on every clock. No event-machine RTL was synthesized.
+All 14 benchmark scenarios pass, and the self-check verifies dual-lane
+concurrency, receive phase sweeps, timing bounds, and the estimated budget.
+To see the trade-off in practice, read [Ethernet receive](programs/eth10_rx.s):
+its single valid sample phase and the SPI target’s clock ceiling show what
+it costs to sit behind hardware helpers rather than deciding on every clock
+as in the [selected state-table design](../../docs/architecture.md). No RTL
+was synthesized for this candidate.
 
 ## The machine
 
-1. There are **two identical lanes**. A lane is one engine, its helpers and its own 512×32 program SRAM.
-2. The lanes share the eight pins, the four host FIFOs (4 bytes deep) and two flags (`sig0`, `sig1`).
-3. An instruction is `when EVENT: action`. It waits until the event is true **and** its operands are ready
-   (a FIFO has a byte or room, the CRC unit is idle, the shifter has a word), then does everything in one cycle.
-4. Timing a programmer needs, with T the cycle an instruction fires:
-   1. A `pin` change is on the pad at T+1. The pins a program sees are 2 cycles old.
-   2. The next instruction can fire at T+2 (one cycle is the SRAM read), or T+3 after `djnz`.
-   3. `#N -> t1` at T makes `when t1` fire at exactly T+N (N ≥ 2). `act` strobes go through a register: the
-      helper acts at T+1, so a pin it moves changes on the pad at T+2.
-   4. A timer or helper keeps its own time, so program latency never accumulates into the waveform.
+1. **Two identical lanes**, each combining one execution engine, six helpers,
+   and a dedicated 512×32 program SRAM.
+2. Both lanes share the eight protocol pins, four 4-byte host FIFOs, and two
+   cross-lane flags (`sig0`, `sig1`).
+3. Every instruction has the form `when EVENT: action`: it stalls until its
+   event is true **and** its operands are ready (FIFO data or room, idle CRC
+   unit, or ready shifter), then executes in one cycle.
+4. Key timing rules relative to firing cycle T:
+   1. A `pin` write reaches the pad at T+1, while pin reads see values from
+      2 cycles earlier.
+   2. The following instruction can fire at T+2 (allowing one cycle for SRAM
+      read), or T+3 after `djnz`.
+   3. `#N -> t1` at T causes `when t1` to fire at exactly T+N (N ≥ 2).
+      Because `act` strobes are registered, the helper acts at T+1 and any
+      pin it drives updates at T+2.
+   4. Timers and helpers run independently of instruction stalls, so program
+      latency never accumulates into bit timing.
 
 ## Instruction encoding
 
-Each 32-bit word holds a 4-bit opcode, a 6-bit event selector and a 22-bit payload.
+Each 32-bit instruction packs a 4-bit opcode, a 6-bit event selector, and a
+22-bit payload.
 
 | Form | Effect |
 |---|---|
@@ -52,14 +61,10 @@ Each 32-bit word holds a 4-bit opcode, a 6-bit event selector and a 22-bit paylo
 | `halt` | Stop this lane's engine. |
 | `cfg GROUP field=value ...` | Assembler shorthand for a constant moved into a configuration register. |
 
-1. **Events:** `p0..p7` (pin high), `t0`, `t1`, `rx.full`, `tx.ready`, `tx.done`, `match`, `crc.busy`, `in0`, `in3`,
-   `out1`, `out2`, `z`, `c`, `smp.edge`, `smp.run`, `rl.err`, `sig0`, `sig1`. A `!` inverts any of them.
-2. **Sources:** `r0..r3`, `fifo0`, `fifo3`, `rx`, `crc.lo`, `crc.hi`, `pins`, `t0`, `t1` (a timer's count).
-3. **Destinations:** `r0..r3`, `fifo1`, `fifo2`, `tx`, `crc` (feed a byte), `crc.lo`, `crc.hi`, `t0`, `t1` (set and
-   start), and 15 configuration registers. Configuration is an ordinary destination, so a baud rate can come
-   from the host at run time.
-4. **Strobes:** `tx.tick`, `tx.flush`, `rx.shift`, `rx.clear`, `smp.arm`, `smp.stop`, `rl.clear`, `t0.stop`, `t1.stop`,
-   `sig0.set`, `sig0.clr`, `sig1.set`, `sig1.clr`.
+1. **Events:** `p0..p7` (pin high), `t0`, `t1`, `rx.full`, `tx.ready`, `tx.done`, `match`, `crc.busy`, `in0`, `in3`, `out1`, `out2`, `z`, `c`, `smp.edge`, `smp.run`, `rl.err`, `sig0`, `sig1` (prefix `!` to invert).
+2. **Sources:** `r0..r3`, `fifo0`, `fifo3`, `rx`, `crc.lo`, `crc.hi`, `pins`, `t0`, `t1` (timer count).
+3. **Destinations:** `r0..r3`, `fifo1`, `fifo2`, `tx`, `crc` (feed a byte), `crc.lo`, `crc.hi`, `t0`, `t1` (load and start), plus 15 configuration registers (making baud rates runtime-configurable by the host).
+4. **Strobes:** `tx.tick`, `tx.flush`, `rx.shift`, `rx.clear`, `smp.arm`, `smp.stop`, `rl.clear`, `t0.stop`, `t1.stop`, `sig0.set`, `sig0.clr`, `sig1.set`, `sig1.clr`.
 
 ## Six programmable helpers per lane
 
@@ -73,14 +78,9 @@ Each 32-bit word holds a 4-bit opcode, a 6-bit event selector and a 22-bit paylo
 | CRC unit | Any polynomial up to 32 bits, either bit order, optional inverted output; one bit per cycle, a byte per feed. With `x+1` it is a parity unit. | onewire, ps2, usb_tx, usb_rx, eth_tx, eth_rx |
 | Pattern matcher | Masked 16-bit compare on the live receive bits or on the pins. | eth_rx (delimiter), usb_rx (SE0) |
 
-1. **Sampler modes.** `once`: wait for an edge, then tick every `period` until re-armed (UART). `free`: every edge
-   re-centres a running bit clock (USB at ±1.5%). `gate`: one tick per edge, and edges are ignored until that tick
-   (Manchester, and any externally clocked bus: SPI target, PS/2).
-2. **Pins.** A pin follows `tx`, `~tx` or `clk` while the transmitter is busy and its own register otherwise, so a
-   program presets what the line falls back to (SE0, TP_IDL, hi-Z). `cfg od` makes a pin open drain in hardware.
-3. **How they connect** is fixed and small: sampler → decode → destuff → receive shifter → matcher; holding →
-   transmit shifter → stuff → coder → pins. Everything else (which bytes the CRC covers, where a frame ends, what
-   to report) is a move in the program.
+1. **Sampler modes:** `once` triggers on an edge and ticks every `period` until re-armed (UART); `free` re-centers a free-running bit clock on every edge (USB at ±1.5%); `gate` emits one tick per edge and ignores further edges until that tick fires (Manchester, and any externally clocked bus: SPI target, PS/2).
+2. **Pin routing:** while the transmitter is active, a pin follows `tx`, `~tx`, or `clk` and otherwise reverts to its own register value, so a program presets what the line falls back to (SE0, TP_IDL, or hi-Z); `cfg od` enables hardware open-drain.
+3. **Fixed pipeline:** sampler → decode → destuff → receive shifter → matcher on receive, and holding → transmit shifter → stuff → coder → pins on transmit. The program decides which bytes enter CRC, where frames end, and what status to report.
 
 ## Follow the 10 Mbit Ethernet receive loop
 
@@ -99,15 +99,11 @@ eof:    crc.lo -> r0                ; then compare with the residue, push status
 
 ## How the model accounts for latency and resources
 
-1. **Logic depth.** The longest paths are: a 32:1 event mux, then the fire signal, then a write enable or a pad
-   register; a 12:1 source mux, a byte-lane mux, then a register; a timer's 16-bit compare into a flag. The ALU
-   (4:1 operand mux, 16-bit add, result mux) is one mux over the rule, so it is a two-cycle path: it shares its
-   second cycle with the SRAM read of the next instruction, and `djnz`, whose branch needs the result, costs 3.
-   `tx.done` in the cycle of the last tick comes from a flop set one cycle ahead (counted in the budget).
-2. **SRAM.** One read port per lane. Every instruction pays one read cycle, and it is modelled.
-3. **CRC.** One bit per cycle: a byte keeps the unit busy for 8 cycles and a move to or from it waits.
-4. **No protocol names.** UART framing is a 10-bit word built with `shl` and `or`; USB's SYNC is the constant `0x80`.
-5. **`load()`** copies words into the two SRAMs and does nothing else. All configuration is instructions.
+1. **Logic depth.** The longest paths are a 32:1 event mux into the fire signal and then a write enable or pad register, a 12:1 source mux plus byte-lane mux into a register, and a 16-bit timer compare into a flag. Because the ALU (4:1 operand mux, 16-bit add, result mux) exceeds the single-cycle mux cap by one level, it takes two cycles, overlapping its second cycle with the next SRAM read, while `djnz` takes 3 cycles because its branch needs the ALU result. `tx.done` comes from a flop pre-asserted one cycle early (counted below).
+2. **SRAM.** One read port per lane, explicitly modeling one read cycle per instruction.
+3. **CRC.** Runs one bit per cycle (8 cycles per byte), stalling moves to or from the unit while busy.
+4. **No protocol names.** UART framing is built with `shl` and `or` into a 10-bit word, and USB SYNC is the constant `0x80`.
+5. **`load()`** simply fills the two SRAMs; all helper configuration happens through program instructions.
 
 ## Estimated hardware budget
 
@@ -133,61 +129,43 @@ eof:    crc.lo -> r0                ; then compare with the residue, push status
 | Cross-lane flags | 2 |
 | **Whole chip: 2 × 522 + 252** | **1,296** of about 3,000 |
 
-1. **SRAM:** 32,768 bits, two 512×32 macros, one per lane. The largest program is 78 words (i2c_ctrl).
-2. **Gates:** about 4,800 combinational cells (2 × 2,015 per lane + 750 shared), itemised in `machine.py`. With
-   the flops that is about 6,100 of the 32,000 cells. This is an estimate from mux and adder widths, not synthesis.
+1. **SRAM:** 32,768 bits across two 512×32 macros, one per lane. The largest program is 78 words (i2c_ctrl).
+2. **Gates:** roughly 4,800 combinational cells (2 × 2,015 per lane + 750 shared), itemized in `machine.py`, or about 6,100 cells with flops out of 32,000. This is an estimate from mux and adder widths, not synthesis.
 
 ## How many protocols run at once
 
-Two, one per lane, and any two: a lane has every helper, so both can be fast ones (USB receive beside Ethernet
-send). A full-duplex protocol takes one lane: `uart_3m` sends from the main loop and receives through the trap.
-`selfcheck.py` runs a 3 Mbaud full-duplex UART on lane 0 while lane 1 runs a 5 MHz SPI controller.
-The limits are one receive and one transmit pipeline per lane, and two host channels in each direction.
+Two, one per lane, and any two: each lane has every helper, so both can be fast ones (for example, USB receive alongside Ethernet transmit). A single lane handles full duplex (`uart_3m` transmits in its main loop and receives via `trap`). `selfcheck.py` pairs a 3 Mbaud full-duplex UART on lane 0 with a 5 MHz SPI controller on lane 1. The limits are one receive and one transmit pipeline per lane, and two host channels each way.
 
 ## Proposed Tiny Tapeout pin map
 
-1. **`uio[7:0]`** are P0..P7, the protocol pins.
-2. **`ui_in`:** `[3:0]` nibble in, `[5:4]` channel, `[6]` strobe (toggles per nibble), `[7]` load mode.
-3. **`uo_out`:** `[3:0]` nibble out, `[7:4]` flags: channels 1 and 2 have a byte, channels 0 and 3 have room.
-4. With the strobe through a two-flop synchroniser the link moves a byte in about 8 cycles. That meets the
-   harness's 16 cycles per channel while two channels are busy; with all four busy each gets a byte per 32.
-   No scenario needs more than a byte per 48 cycles in a direction.
-5. In load mode the nibbles go to the loader: 8 per word, into the lane the channel bits name, engines held in
-   reset. The chip keeps nothing when deselected, so the host reloads (at most 2 × 512 words).
+1. **`uio[7:0]`** carry P0..P7.
+2. **`ui_in`:** `[3:0]` nibble in, `[5:4]` channel select, `[6]` toggle strobe, `[7]` load mode.
+3. **`uo_out`:** `[3:0]` nibble out, `[7:4]` status flags (channels 1 and 2 have data, channels 0 and 3 have room).
+4. Synchronizing the strobe through two flops moves a byte in roughly 8 cycles. That meets the harness's 16 cycles per channel with two active channels; with all four active, each gets a byte per 32 cycles (no scenario needs more than one byte every 48 cycles per direction).
+5. In load mode, nibbles stream 8 per word into the lane named by the channel bits while engines stay in reset. The chip keeps nothing when deselected, so the host reloads up to 2 × 512 words.
 
 ## What it does that a PIO cannot
 
-1. It recovers a bit clock from edges, in hardware: 10 Mbit Manchester receive and USB at ±1.5%.
-2. It computes any CRC up to 32 bits on chip (USB CRC-16, Ethernet FCS, 1-Wire CRC-8, parity).
-3. It stuffs and destuffs bits, and finds a sync pattern in a bit stream, with no instructions spent.
-4. A wait can be escaped: `trap` gives every wait a timeout or an abort. A PIO `wait` blocks forever.
-5. It has 16-bit timers: a 500 µs delay is one instruction, and the timer's count can be read as a pulse width.
-6. It has a 16-bit ALU and four registers, so lengths, counts, status bytes and address bytes are made on chip.
+1. Hardware clock recovery from line transitions (10 Mbit Manchester receive and USB at ±1.5%).
+2. On-chip programmable CRC up to 32 bits (USB CRC-16, Ethernet FCS, 1-Wire CRC-8, parity).
+3. Hardware bit stuffing, destuffing, and sync pattern matching with zero instruction overhead.
+4. Escapable waits: `trap` adds timeouts or aborts to any wait, whereas a PIO `wait` can block indefinitely.
+5. 16-bit hardware timers: a 500 µs delay is one instruction, and timer counts can measure pulse widths directly.
+6. A 16-bit ALU and four general registers to compute lengths, counts, status bytes, and addresses on chip.
 
 ## Limits found while building it
 
-1. **A program that answers every external clock edge is slow.** `spi_target_m0` shifts MISO from the program.
-   It passes at 2 MHz; `selfcheck.py` finds it still passes at 4.3 MHz (14 cycles per SCK period) and fails at
-   4.6 MHz (13). The fix is one configuration bit (clock the transmit shifter from the sampler's other edge) and
-   it is not built.
-2. **Ethernet receive has one valid sample position.** `phase` must be exactly 4: 3 and 5 both fail the bench.
-   At 60 MHz a 50 ns half bit is 3 samples, so real line jitter would need a faster or two-phase sampler.
-3. **The configuration surface is wide.** There are 15 registers with bit fields, and a wrong field fails silently.
-   `eth10_rx` needs 9 configuration lines before its first wait.
-4. **One of each helper per lane.** The run-length unit serves send or receive, not both; a protocol that needs a
-   CRC in both directions at once needs both lanes.
-5. **`trap` is one-shot and does not nest,** and `call` has one level. A handler that interrupts a
-   multi-instruction sequence must leave its registers alone.
-6. **No framing checks in the short programs.** `uart_rx` does not test the stop bit; `usb_ls_rx` does not test SYNC.
+1. **Slow response to external clocks.** Because `spi_target_m0` shifts MISO in software, it passes at 2 MHz and up to 4.3 MHz (14 cycles per SCK period) in `selfcheck.py`, then fails at 4.6 MHz (13 cycles); clocking the TX shifter from the sampler's opposite edge would fix this with one config bit, but was not implemented.
+2. **Zero sample-phase margin on Ethernet receive.** Only `phase` = 4 passes (3 and 5 both fail); at 60 MHz a 50 ns half-bit is only 3 samples, so real jitter would require a faster or dual-phase sampler.
+3. **Large configuration surface.** There are 15 bit-packed configuration registers that fail silently if misconfigured. `eth10_rx` takes 9 setup lines before its first wait.
+4. **One helper instance per lane.** The run-length unit handles either TX or RX, not both, and full-duplex CRC needs both lanes.
+5. **One-shot, non-nesting `trap` and single-level `call`.** A handler that interrupts a multi-instruction sequence must leave its registers alone.
+6. **No framing checks in the short programs.** `uart_rx` ignores the stop bit and `usb_ls_rx` skips validating SYNC.
 
 ## Receiver sweeps
 
-All 14 pass. `selfcheck.py` also runs both receivers beyond the benches
-using the same signal generators. It tests `eth10_rx` over 24 clock phases, ±200 ppm and three frame sizes (360 runs), and `usb_ls_rx` over 16
-phases, ±1.5% and five payloads (800 runs). None fails, and a flipped bit and a bad CRC are both reported.
+All 14 scenarios pass, and `selfcheck.py` extends receiver testing with the same signal generators: `eth10_rx` passes 360 runs across 24 phases, ±200 ppm, and three frame sizes, while `usb_ls_rx` passes 800 runs across 16 phases, ±1.5%, and five payloads. A flipped bit and a bad CRC are both reported.
 
 ## Read the implementation
 
-[Assembler](asm.py) → [instruction encoding](isa.py) → [cycle model and budget](machine.py)
-→ [scenario programs](programs/). The [two-lane test](programs/demo_two_lanes.s)
-runs the shared interfaces under concurrent traffic.
+Follow [the assembler](asm.py) → [instruction encoding](isa.py) → [cycle model and budget](machine.py) → [scenario programs](programs/), plus [the two-lane concurrency test](programs/demo_two_lanes.s).

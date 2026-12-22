@@ -1,25 +1,29 @@
 # Proteus architecture
 
-**One decision per clock, with the pin work in the same row.** The
-[exchange](../examples/adversarial_exchange/venue.fsm) samples MATCH and
-CANCEL together. The [Ethernet transmitter](../bakeoff/cand_table/programs/eth10_tx.fsm)
-fetches a byte and updates two counters while keeping a Manchester half-bit
-exactly three clocks long. Both use this datapath.
+Proteus is a protocol engine that **makes one decision per clock, with the
+pin work in the same row.** That matters when timing is tight or two inputs
+arrive at once.
+For example, the [exchange](../examples/adversarial_exchange/venue.fsm)
+checks MATCH and CANCEL on the same clock, while the [Ethernet transmitter](../bakeoff/cand_table/programs/eth10_tx.fsm)
+fetches a byte and updates two counters while holding every Manchester
+half-bit to exactly three clocks. Both run on the same hardware datapath.
 
 [Instruction set](isa.md) · [Write a program](programming.md) · [Host and pins](info.md) · [Verification](../WRITEUP.md#4-verification)
 
 ## Why a table
 
-We ran [three cycle models](../bakeoff/) on the same 14 scenarios across eight
-protocols. All three passed. The table gave us a direct way to budget cycles
-at the tightest decision points. It also had the lowest initial logic estimate,
-about 2,600 cells against 4,800 and 7,000. Only the table was synthesized.
-Early estimates left out costs such as the final loader and trace logic.
+Before writing any RTL, we built [three cycle-accurate software models](../bakeoff/)
+and tested them on the same 14 scenarios across eight protocols. All three
+passed. The state table gave us a direct way to budget cycles at the tightest
+decision points, and it had the smallest initial logic estimate: about 2,600
+cells compared to 4,800 and 7,000 for the other two candidates. Only the state-table design
+went through synthesis and layout, and those early estimates excluded later
+additions such as the final loader and trace buffer.
 
-The key trade is **space for time**. A program describes the actions in
-each state and every possible successor. The compiler puts the successors
-next to each other in SRAM. State copies consume rows, but choosing a branch
-requires no extra instruction fetch.
+The core trade-off is **space for time**. A program specifies each state's
+actions alongside all of its possible successors. The compiler places those successors in
+adjacent SRAM rows. Copying shared states uses extra memory rows, but
+taking any branch costs zero extra fetch cycles.
 
 ## One decision per clock
 
@@ -42,12 +46,14 @@ flowchart LR
     D --> O["Output and enable registers"]
 ```
 
-[Both SRAMs](../src/proteus_table.v) latch the same address on the rising
-edge. Word A supplies control and pin operations. Word B supplies the
-immediate and datapath controls. During that clock the [core](../src/proteus_core.v)
-computes both the next state and the register updates. At the next edge the
-memories latch the next address. With one machine, that address is the
-state just chosen. There is no fetch bubble on a taken branch.
+[Both SRAMs](../src/proteus_table.v) latch the same row address on
+every rising clock edge: word A supplies branch control and pin operations,
+while word B supplies the immediate value and datapath controls. Within that
+single clock cycle, the [core](../src/proteus_core.v) evaluates the next
+state address and computes all register updates at the same time. On the
+next rising edge, the memories latch the next address. With one active
+machine, that is the state just chosen, so a taken branch has no fetch
+bubble.
 
 | Path | Address at the next turn | Cost in the program |
 |---|---|---|
@@ -55,24 +61,29 @@ state just chosen. There is no fetch bubble on a taken branch.
 | Indexed | Replace the low bits of `base` with a slice of S or its masked class | Aligned block of 4, 8 or 16 rows, no pin operations in the dispatch row |
 | Return | Nine-bit link register | One level of calls per machine |
 
-The ordinary branch uses two selectors and an OR. Indexed dispatch has its
-own priority logic. The lowest-numbered matching nonzero rule wins across
-16 shared `(value, mask, class)` triples. A miss yields zero. A two-bit slice
-of S selects four rows directly. A nibble selects sixteen. This lets the
-[SPI generator](../learn/host/clone_spi.py) recognize a group of opcodes with
-one masked comparison while the [USB transmitter](../bakeoff/cand_table/programs/usb_ls_tx.fsm)
-can branch on a pair of bits without using a rule.
+An ordinary branch needs only two flag selectors and a bitwise OR. Indexed
+dispatch adds a separate lookup path: across 16 shared `(value, mask, class)`
+rules, the lowest-numbered matching rule with a nonzero class wins, and a
+miss produces class zero. Alternatively, a program can index directly by a
+two-bit slice of the shift register S (picking among four rows) or a four-bit
+nibble (picking among sixteen). That lets the [SPI generator](../learn/host/clone_spi.py)
+classify opcode families with a single masked rule, while the [USB transmitter](../bakeoff/cand_table/programs/usb_ls_tx.fsm)
+branches on two bits of S without consuming any classifier rule.
 
-A row reads the **old** registers. Branching on `kz` while decrementing K tests
-the value before the decrement. A raw return combined with a link write
-takes the newly written link. The compiler rejects that combination.
-The [bit map](isa.md#2-the-table-entry) specifies the other write priorities.
+Every row evaluates its conditions and source operands using the **old**
+register values from the start of the turn. For instance, decrementing K
+while branching on `kz` tests whether K was already zero before the
+decrement. In the raw hardware, a row that both writes the link register and
+returns uses the newly written link; the compiler rejects that combination. The [entry bit map](isa.md#2-the-table-entry) documents
+the remaining write-priority rules.
 
 ## Four machines on one read port
 
-The loader sets the machine count. The first clock after loading primes
-the SRAM read. For multiple machines the first turn belongs to m1. Each
-machine m starts at table entry m.
+Up to four independent state machines can share the two SRAMs by taking
+turns in round-robin order. The host loader configures how many machines are
+active, and the first clock after loading primes the SRAM read. When more
+than one machine is active, machine m1 gets the first execution turn, and
+every machine m begins at table entry m.
 
 | Machines | Turns in order, repeated | Turns per machine at 60 MHz | Time per turn |
 |---:|---|---:|---:|
@@ -81,17 +92,22 @@ machine m starts at table entry m.
 | 3 | m1, m2, m0 | 20 MHz | 50 ns |
 | 4 | m1, m2, m3, m0 | 15 MHz | 66.67 ns |
 
-Each machine saves its own next state, flags, registers and pin map. On
-a change of slot the SRAMs fetch the incoming machine’s saved state.
-Timers count **turns**. Recompute constants whenever the machine count
-changes, even if an extra machine usually waits. The [four-machine image](../bakeoff/cand_table/programs/extra/four_at_once.fsm)
-runs UART transmit and receive at 115,200 baud, a 1.25 MHz SPI controller
-and a PS/2 receiver. The 10 Mbit/s Ethernet programs require every turn.
+Each machine maintains its own next-state pointer, flags, registers, and pin
+mapping. Whenever execution moves to the next slot, the SRAMs fetch that
+incoming machine's saved next state. Because every timer counts **turns**
+rather than raw clocks, you must recompute timing constants whenever the
+active machine count changes, even if an added machine spends most of its
+time waiting. As an example of full sharing, the [four-machine image](../bakeoff/cand_table/programs/extra/four_at_once.fsm)
+runs UART transmit and receive at 115,200 baud, a 1.25 MHz SPI controller,
+and a PS/2 receiver simultaneously. By contrast, the 10 Mbit/s Ethernet
+programs need every turn to themselves.
 
 ## Following a compiled branch
 
-This is the UART transmitter ([uart_tx.fsm](../bakeoff/cand_table/programs/uart_tx.fsm)) as the compiler lays it
-out. Its 8 states take 11 entries, because `idle`, `bit` and `bit.hold` each appear twice.
+To see how the compiler trades rows for speed, look at the layout
+it produces for the UART transmitter ([uart_tx.fsm](../bakeoff/cand_table/programs/uart_tx.fsm)).
+Its 8 logical states occupy 11 SRAM entries because `idle`, `bit`, and
+`bit.hold` each appear twice:
 
 ```
                           the block each entry belongs to
@@ -110,7 +126,8 @@ entry  state              (whose successors it holds)
  10    line10       --    line9 (S=pop0, K=8): one successor          base 10
 ```
 
-The decision in entry 4, `bit.hold`, is one OR and needs no compare:
+In entry 4 (`bit.hold`), computing the next address requires only a bitwise
+OR, with no compare:
 
 ```
 next = 4 | tz | kz << 1
@@ -121,14 +138,17 @@ next = 4 | tz | kz << 1
   tz = 1, kz = 1  ->  7  stop       eight bits are out
 ```
 
-Machine m always starts in entry m, so the compiler places each machine's first state there before anything
-else. The listing that prints this layout is described in [isa.md, "The listing"](isa.md#51-the-listing).
+Because machine m always starts execution at entry m, the compiler reserves
+those low addresses for each machine's initial state before placing any
+other blocks. See [isa.md, "The listing"](isa.md#51-the-listing) for the
+listing that prints this layout.
 
 ## The datapath
 
-Up to two pin operations, a byte move, a shift, an LFSR operation and counter
-updates can share a turn. The [compiler](../bakeoff/cand_table/compiler.py)
-checks conflicts such as two values competing for the same immediate bits.
+Within a single turn, a row can perform up to two pin operations, one byte
+transfer, one shift, one LFSR operation, and counter updates all in parallel. The
+[compiler](../bakeoff/cand_table/compiler.py) checks for resource conflicts,
+such as two values competing for the same immediate bits.
 
 | Per-machine state | Purpose | Example |
 |---|---|---|
@@ -139,70 +159,89 @@ checks conflicts such as two values competing for the same immediate bits.
 | LFSR, 32 bits | Configured polynomial, initial value and comparison residue | Parity, 1-Wire CRC-8, USB CRC-16 and Ethernet CRC-32 |
 | State and link, 9 bits each | Resume a turn or return from a call | Share a UART transmit routine between events |
 
-The serial input is zero, one, A or B. The data bit comes from the selected
-end of S or bit zero of the LFSR. The CRC match flag is registered and trails
-the LFSR by one turn. T reaches 65,535 turns, about 1.09 ms at full rate.
-Longer intervals need a loop. The datapath has no general register-to-register
-arithmetic.
+The serial shift input can be constant zero, constant one, input A, or input
+B, while the outgoing data bit comes from either the selected end of S or
+bit zero of the LFSR. Because the CRC match flag is registered, it reflects
+the LFSR value from one turn earlier. At full speed, the timer T covers up
+to 65,535 turns, about 1.09 ms, so longer delays need a loop. The datapath has
+no general register-to-register arithmetic.
 
 ### Pin timing
 
-Each machine maps up to four inputs and four outputs to any of P0–P7.
-All machines share output levels and enables. A row may drive low, high,
-data or inverted data, toggle, release or drive open drain. A pin can serve
-both directions. Programs must coordinate writers.
+Each machine maps up to four logical inputs and four logical outputs onto
+the chip's eight protocol pins (P0–P7), while all machines share a single
+set of output-level and output-enable registers. A row can drive a pin low
+or high, output the data bit or its inverse, toggle the pin, release it to
+high impedance, or drive it open-drain. Because a pin can serve as both
+input and output, and multiple machines can use the same pin, programs are
+responsible for coordinating who drives what.
 
-* The default path uses two rising-edge synchronizer stages. A gated pin
-  action can react in **three clocks** including the output register. A branch
-  into a pin-writing state takes four. With n machines the respective ranges
-  are 3 to n+2 and n+3 to 2n+2 clocks. These are sampled digital timings.
-* Input B can use the alternate phase. Two falling-edge stages feed a
-  rising-edge register. Binding A to `P2` and B to `P2.half` gives samples
-  8.33 ns apart at 60 MHz. With `edge_b` either changing sample raises `edge`.
-  The [Ethernet receiver](../bakeoff/cand_table/programs/eth10_rx.fsm) uses
-  the pair to adjust phase while continuing to execute one row per clock.
-* Enabling input D replaces the `rx3` condition. Under `guard_c` a low D
-  forces C high until D and the physical C are high. A learned SPI target
-  can escape a wait on stopped SCK during reset and ignore a stale selection.
+* **Default synchronizer latency.** Normal inputs pass through a two-stage
+  rising-edge synchronizer, and outputs pass through a single output
+  register. With one active machine, a gated pin action responds in **three
+  clocks**, while branching into a new state that writes a pin takes four.
+  With n active machines, those ranges become 3 to n+2 clocks for a gated
+  action and n+3 to 2n+2 clocks for a state transition. These figures are
+  sampled digital timings.
+* **Half-cycle sampling.** Input B can optionally sample on the opposite
+  clock phase using two falling-edge synchronizer stages feeding a
+  rising-edge register. Binding input A to `P2` and input B to `P2.half`
+  produces two samples 8.33 ns apart at 60 MHz, and enabling `edge_b` lets
+  either sample trigger the `edge` flag. The [Ethernet receiver](../bakeoff/cand_table/programs/eth10_rx.fsm)
+  uses this pair to track bit phase while still executing one row per clock.
+* **Reset guard for stopped SPI clocks.** Enabling a fourth input (D)
+  replaces the `rx3` condition for that machine. When `guard_c` is also
+  enabled, pulling D low forces logical input C high until both D and the
+  physical C pin return high. That lets a learned SPI target exit a wait
+  loop cleanly during a reset even when SCK is stopped, and prevents it from
+  reacting to a stale chip-select level.
 
 ## The host link and the loader
 
-The [top level](../src/project.v) accepts low nibble first on the dedicated
-pins. Ports 0 and 1 connect to four shared [four-byte FIFOs](../src/proteus_fifo.v).
-A machine pops channels 0 and 3 and pushes channels 1 and 2. Pushing into
-a full FIFO drops a byte and latches OVERFLOW. An empty read strobe leaves
-the nibble phase unchanged.
+The host communicates through the chip's dedicated I/O pins in [the top-level
+module](../src/project.v), transferring each byte low nibble first. Ports 0
+and 1 connect to four shared [four-byte FIFOs](../src/proteus_fifo.v):
+machines read from channels 0 and 3 and write to channels 1 and 2. Writing
+to a full FIFO drops the byte and latches the sticky OVERFLOW flag, while
+strobing an empty read port leaves the nibble phase untouched.
 
-After reset, port 2 accepts machine configurations, optional classifier rules
-and the table. Each byte writes its own SRAM lane. The loader clears remaining
-rows before asserting RUNNING. Reset to change programs and reload after
-deselection. See the [image format](isa.md#32-the-image).
+After reset, port 2 receives the program image: machine configurations,
+optional classifier rules, and the state table. The loader writes each
+incoming byte to its individual SRAM byte lane and clears every unused row
+before asserting RUNNING. Switching programs requires a reset, and because
+Tiny Tapeout clears state when a project is deselected, the host must reload
+the image after reselection. See the [image format](isa.md#32-the-image) for
+the byte layout.
 
-Port 3 exposes a [32-event trace](../src/proteus_trace.v). It records driven
-levels and synchronized inputs with elapsed clocks. If a new event cannot fit,
-recording stops and a sticky bit marks the prefix as truncated. See the
-[readout sequence](info.md#port-3-trace) before interpreting a capture.
+Port 3 controls a hardware [trace buffer](../src/proteus_trace.v) with
+32 event slots that records driven output levels and synchronized input
+levels together with elapsed clock counts. If a new event cannot
+fit, recording stops and a sticky flag marks the captured prefix as
+truncated. Check the [readout sequence](info.md#port-3-trace) before
+decoding a trace.
 
 ## Hardware budget
 
-The allocation is 8×4 Tiny Tapeout tiles in IHP 130 nm CMOS5L. The current
-generic netlist has 2,114 asynchronous reset connections and two 512×32
-macros. Eight guard bits and one trace bit account for the change from
-2,105. The [reset checker](../test/synth/check_resets.py) follows every flop
-back to the reset synchronizer. The SRAMs rely on the loader.
+Proteus targets an 8×4 Tiny Tapeout tile area in IHP 130 nm CMOS5L. The
+current generic netlist contains 2,114 asynchronous reset connections and
+two 512×32 SRAM macros. The nine flip-flops added since the earlier 2,105 are
+the eight reset-guard bits and one trace-truncation bit. Our [reset checker](../test/synth/check_resets.py)
+traces every flip-flop back to the reset synchronizer, while the SRAMs
+rely on the loader for known contents.
 
-The [routed revision `04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
-had +3.8918 ns slow setup slack, +0.1007 ns fast hold slack and
-eight maximum-fanout warnings per corner. The local 9.542 ns decision-path
-estimate excludes wiring. See the
-[measurements by revision](../WRITEUP.md#4-verification) and the
-[GDS workflow](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
-for the routed results on a particular commit.
+The [routed layout at `04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
+had +3.8918 ns slow-corner setup slack, +0.1007 ns
+fast-corner hold slack, and eight maximum-fanout warnings per corner. Our
+local pre-layout timing estimate puts the single-cycle decision path at
+9.542 ns before wiring delays. See the [revision-by-revision verification
+table](../WRITEUP.md#4-verification) and the [main-branch GDS workflow](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)
+for layout numbers tied to specific commits.
 
 <details>
 <summary>Historical v1 synthesis breakdown</summary>
 
-The original design used these registers in the 2026-11-17 Yosys run.
+The original v1 design used these registers in the 2026-11-17 Yosys run,
+before indexed dispatch and the Port 3 trace buffer were added.
 
 | Block | Flops |
 |---|---|
@@ -216,17 +255,17 @@ The original design used these registers in the 2026-11-17 Yosys run.
 | Run control: running, turn, machine count, read-valid, overflow | 8 |
 | **Total** | **1,172** |
 
-The [first layout](https://github.com/MikeKovetsky/proteus/actions/runs/44998474402)
-had 3,310 multi-input cells besides buffers and inverters, 216 buffered live
-SRAM pins, +4.0960 ns slow setup slack and 97 fanout warnings. The
-[later v1 run](https://github.com/MikeKovetsky/proteus/actions/runs/45060257274)
-passed 122 pin tests. These counts predate indexed dispatch and trace.
+That [first layout](https://github.com/MikeKovetsky/proteus/actions/runs/44998474402)
+contained 3,310 multi-input standard cells (excluding buffers and
+inverters), 216 buffered live SRAM pins, +4.0960 ns slow setup slack, and
+97 fanout warnings. A [later v1 run](https://github.com/MikeKovetsky/proteus/actions/runs/45060257274)
+passed 122 pin tests.
 
 </details>
 
 ## Follow the implementation
 
-[Entry encoding](../bakeoff/cand_table/entry.py) → [compiler](../bakeoff/cand_table/compiler.py)
-→ [cycle model](../bakeoff/cand_table/chip.py) → [RTL](../src/)
-→ [clock-by-clock comparisons](../test/README.md). For a program generated
-from observations, follow the [learning pipeline](../learn/).
+To follow the implementation, read these in order: [entry encoding](../bakeoff/cand_table/entry.py) →
+[compiler](../bakeoff/cand_table/compiler.py) → [cycle model](../bakeoff/cand_table/chip.py)
+→ [RTL](../src/) → [clock-by-clock comparisons](../test/README.md). To see
+how host software generates a program from observations, start at the [learning pipeline](../learn/).

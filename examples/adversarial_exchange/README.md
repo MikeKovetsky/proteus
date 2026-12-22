@@ -1,17 +1,20 @@
 # Adversarial Exchange · Change one row, reverse a tie
 
-A gateway cancels a resting 100-share buy. It expects a cancel acknowledgement
-at sequence 4. The venue sends sequence 4. **Did the buy fill?**
+Suppose a trading gateway cancels a resting 100-share buy order and expects
+a cancel acknowledgment at sequence number 4. The exchange replies with
+sequence number 4. **Did the buy fill or cancel?**
 
-The event type decides. Two simulated Proteus chips let us repeat this race
-under two policies that differ in one SRAM row. With the same input timing,
-one policy can fill 100 shares while the other cancels them all. This
-single-order experiment isolates the timing mechanism used by the
-[learned two-order venue](../mystery_exchange/).
+Only the event type tells you. In this experiment, two simulated Proteus
+chips replay that exact race under two tie-breaking policies that differ by
+just one SRAM row. With identical arrival timing, one policy can fill all
+100 shares while the other cancels them. This single-order setup isolates
+the timing mechanism that the [learned two-order
+venue](../mystery_exchange/) builds on.
 
 ## Run the experiment
 
-From the repository root with the OSS CAD Suite installed, run
+From the repository root with the OSS CAD Suite active, run the demo, replay
+check, and test suite:
 
 ```sh
 source ~/oss-cad-suite/environment
@@ -20,30 +23,37 @@ make -C examples/adversarial_exchange replay
 make -C examples/adversarial_exchange test
 ```
 
-Open the printed `build/replay.html` locally. All data is embedded. Every
-slider position selects a measured run of two simulated chips.
+Open the printed `build/replay.html` directly in a browser; all capture data
+is embedded, and every slider position corresponds to a measured simulation
+of both chips. Walk through four steps in the viewer:
 
 1. Start with **Fill first**, **Sequence only**, and **Tie**. The exchange
-   reports 100 shares. The gateway sees sequence 4, assumes a successful cancel
-   and records zero. Read the event type in the wire log to find the mistake.
-2. Switch to **Cancel first**. The same two arrivals now cancel the order.
-   Press **+** once. The match wins by one clock and the missing fill returns.
-3. Select **No deduplication** and **Show smallest failure**. The venue sends
-   the same execution twice. The gateway records 200 shares for one 100-share fill.
-4. Select **Reference**. It checks the type and recognizes a replay by order
-   and sequence. Use the [optional Qubx check](#offline-qubx) to add a fourth gateway.
+   fills 100 shares, while the faulty gateway sees sequence 4, assumes its
+   cancel won, and books zero; check the event type in the wire log to spot
+   the mistake.
+2. Switch to **Cancel first** and watch the exact same simultaneous inputs
+   cancel the order instead. Then click **+** once. MATCH wins by one clock,
+   and the missed fill reappears.
+3. Choose **No deduplication** and click **Show smallest failure**. When the
+   venue retransmits the same execution message, the gateway double-counts
+   it and records 200 shares for a single 100-share fill.
+4. Switch to **Reference**, which inspects the event type and deduplicates
+   replays by order ID and sequence number. Run the [optional Qubx check](#offline-qubx)
+   to add a fourth gateway implementation to the viewer.
 
 ## What changed
 
-The [venue program](venue.fsm) tests both requests on the same clock.
+The [venue state machine](venue.fsm) samples both requests on the exact same
+clock:
 
 ```text
 race:   wait => MATCH & CANCEL: fill | MATCH: fill | CANCEL: cancel
 ```
 
-Change only the first target to `cancel`. The [compiler wrapper](venue.py)
-checks the packed programs. Only **row 15** differs. The grid has 33
-offsets, two replay settings and two policies, for **132 sessions**.
+Flipping only that first target to `cancel` reverses simultaneous
+ties. The [compiler wrapper](venue.py) verifies the packed binaries and
+confirms that only **row 15** changes. Sweeping 33 arrival offsets across
+two replay modes and two policies yields **132 sessions**:
 
 | First arrival | Fill priority | Cancel priority | Comparison |
 |---|---|---|---|
@@ -51,26 +61,28 @@ offsets, two replay settings and two policies, for **132 sessions**.
 | Both | Fill | Cancel | 2 changed ties |
 | Match | Fill | Fill | 32 identical strict cases |
 
-Both planted faults now have reproducible examples. Trusting sequence alone
-misses 66 fills. Booking a repeated execution twice creates 33 extra fills.
-The reference ledger handles all 132 sessions. The counts describe this
-grid of tests, with no estimate of real-market frequency.
+Both planted gateway bugs now have reproducible examples: trusting the
+sequence number alone misses 66 fills, and failing to deduplicate repeated
+executions invents 33 phantom fills, whereas the reference ledger matches
+all 132 sessions. These counts reflect this finite test grid rather than
+real-market frequencies.
 
 ## Where the clocks come from
 
-The host programs two Verilated instances of the complete Tiny Tapeout top,
-each with its own functional IHP SRAMs, through the ordinary nibble interface.
-There are no changes to the RTL for this experiment.
+The harness instantiates two full Verilated Tiny Tapeout top-level chips
+(each with functional IHP SRAM models) and loads them through the standard
+nibble host link, with no RTL changes for this experiment.
 
 | Program | Entries out of 512 | Image bytes | Job |
 |---|---:|---:|---|
 | [Race generator](racer.py) | 125 | 1,019 | Turn a single schedule byte into two timed edges |
 | [Venue](venue.fsm), either policy | 100 | 826 | Accept one buy, arbitrate on every clock and serialize events |
 
-On channel 0, preload the generator with one byte from 0 through 32, then
-send the venue three bytes. The first is `4f` for an order or `52` for an
-order with a final replay. The second is the order ID and the third is the
-quantity, both from 1 through 255. The demo uses ID 7 and quantity 100.
+Before each race, the host writes one schedule byte (0 through 32) to the
+generator's channel 0, then sends three bytes to the venue's channel 0:
+opcode `4f` (plain order) or `52` (order with final replay), followed by
+order ID and quantity (each 1 through 255; the demo uses ID 7 and quantity
+100).
 
 | Pad | Driven by | Meaning |
 |---|---|---|
@@ -80,20 +92,22 @@ quantity, both from 1 through 255. The demo uses ID 7 and quantity 100.
 | P3, P4 | Venue | FILLED or CANCELED rises four clocks after the earlier request |
 | P7 | Venue | Event stream, UART 8N1, LSB first, 20 clocks per bit |
 
-The generator waits for a fresh arm, raises each request and holds both through
-the response. Codes 33 through 255 produce no edges. The [bridge](bench.py)
-advances the two tops together during arbitration, passes output levels to peer
-inputs before the next rising edge and checks both pin logs. It advances the
-long hold in a block. The resolved input levels model an ideal synchronous link.
-The target clock is 60 MHz, so one clock is 16.67 ns and UART runs at 3 Mbaud.
-Four clocks measures the first pad edge to verdict, including synchronization.
-It excludes host commands and serial transmission. These are simulation results.
+The generator waits for a fresh ARMED edge, raises MATCH and CANCEL on
+schedule, and holds both through the response (schedule codes 33 through 255
+emit no edges). During arbitration, [bench.py](bench.py) steps both chips in
+lockstep, forwards settled outputs to peer inputs before each rising edge,
+checks both pin logs, and fast-forwards the long hold in bulk. Resolving
+levels directly models an ideal synchronous link at the 60 MHz target clock
+(16.67 ns per clock, 3 Mbaud UART). The four-clock verdict latency measures
+first pad edge to verdict output including input synchronization, excluding
+host commands and UART serialization; all figures are simulation results.
 
 ## Reading the wire
 
-Each event has four bytes, in order `sequence`, `type`, `order ID`, `quantity`.
-Sequences start at 3 for each independent session. The replay variant repeats
-event 4 verbatim at the end, after a late cancel rejection if there was a fill.
+Each serialized event consists of four bytes (`sequence`, `type`,
+`order ID`, and `quantity`), starting at sequence 3 for each session. In
+replay mode, the venue repeats event 4 verbatim at the end (after the
+late-cancel rejection if the order filled).
 
 | Example bytes | Interpretation |
 |---|---|
@@ -103,32 +117,37 @@ event 4 verbatim at the end, after a late cancel rejection if there was a fill.
 | `04 43 07 64` | C. Canceled all 100 shares, the alternative to execution |
 | `03 4a 07 00` | J. Invalid opcode, ID or quantity. No race follows |
 
-The [search](search.py) receives a callable returning wire bytes. It checks both
-replay settings at each offset from −16 through +16. Negative means the cancel
-arrives first. It checks the legal event sequence for every strict ordering and
-infers the venue's tie policy from the two tied traces. It minimizes distance
-from the tie first, removes replay if possible, then breaks any remaining tie
-by signed offset. The minimum is over this finite grid for a fixed order.
-Every gateway runs on a fresh sweep. A minimized witness runs once more on
-the chips and must reproduce the same pin transitions, bytes and position.
+[search.py](search.py) takes a wire-byte callback and sweeps both replay
+modes across offsets from −16 through +16 (negative means CANCEL arrives
+first), verifying legal event ordering on strict arrivals and inferring the
+tie policy from the two tied runs. To pick a minimal counterexample over
+this finite grid for a fixed order, it minimizes distance from the tie
+first, drops replay when possible, and breaks remaining ties by signed
+offset; each gateway runs on a fresh sweep, and every minimized witness is
+re-executed on the chips to confirm identical pin edges, bytes, and
+positions.
 
-The [independent Icarus oracle](oracle/exchange_tb.sv) drives the venue without
-the generator, Python decoder or gateway. It checks every clock of every
-UART bit across 134 races, including cancels 1,400 clocks late, six malformed
-orders, stale inputs and a mid-frame reset. An intentionally incorrect tie
-expectation must fail. The [scheduler tests](test_racer.py) cover all 256 codes.
+Separately, the [independent Icarus SystemVerilog oracle](oracle/exchange_tb.sv)
+drives the venue without the generator chip, Python decoder, or gateway,
+checking every clock of every UART bit across 134 races (including cancels
+1,400 clocks late, six malformed orders, stale inputs, and mid-frame reset)
+and verifying that a deliberately wrong tie expectation fails. The
+[scheduler unit tests](test_racer.py) check all 256 input codes.
 
 ## Saved evidence
 
-The default run writes `build/report.json`, `build/replay.html`, the generated
-`racer.fsm` and three loadable binaries with SHA-256 digests in the report.
-Times in `pins` and `starts` are relative to ARMED. Each pin record holds the
-clock and the resolved eight-bit pad value. A clock can have two records when
-the local outputs and peer inputs change together. The last value is settled.
-`replay` checks the saved programs against the current compiler and compares
-a complete fresh run against the report. The HTML is a view of the evidence.
+The default demo outputs `build/report.json`, `build/replay.html`, the
+generated `racer.fsm`, and all three loadable binary images with their
+SHA-256 digests recorded in the report. Timestamps in `pins` and `starts`
+are measured relative to ARMED, with each entry logging a clock and resolved
+8-bit pad value (a single clock may log two entries when local outputs and
+peer inputs update together, with the last entry settled). Running `replay`
+compiles the current sources to verify they match the saved binaries and
+re-runs every session from scratch against the report; the HTML viewer is
+strictly a display layer over that evidence.
 
-For a separate run directory without the exposure experiment, use
+To write a standalone capture into a temporary folder without running the
+exposure check:
 
 ```sh
 run=$(mktemp -d)
@@ -138,18 +157,19 @@ python3 -m examples.adversarial_exchange replay "$run/exchange"
 
 ## Can two approved buys exceed the cap?
 
-The Makefile demo also sends two 60-share buys through the existing
-[order gate](../qubx_risk_gate/), plus oversize and kill controls. A host
-queues both approved orders before any execution reports. With a cap of 100,
-checking filled shares alone admits 120. Reserving pending quantities blocks
-the second buy and leaves 60. The simulated venue settles one order at a time.
-The queue and the portfolio rule live on the host.
+The Makefile demo also sends two 60-share buys (plus oversize and kill
+negative controls) through the [order risk gate](../qubx_risk_gate/). If a
+host queues both approved orders before any fill arrives under a 100-share
+cap, checking only filled shares allows 120 shares through, whereas
+reserving pending order quantities blocks the second buy and holds exposure
+at 60. The simulated venue settles one order at a time, and both the order
+queue and portfolio cap live on the host.
 
 ## Offline Qubx
 
-After generating the demo, use a separate Python 3.12 environment for the
-optional dependencies. Run from the repository root. The temporary directory
-keeps the extra packages outside the project.
+After generating the demo, you can replay its 132 captured sessions through
+Qubx inside a separate temporary Python 3.12 virtual environment so the
+extra dependencies stay outside the repository:
 
 ```sh
 qubx_env=$(mktemp -d)
@@ -158,20 +178,20 @@ uv pip install --python "$qubx_env/venv/bin/python" 'qubx[connectors]==5.9.0'
 make -C examples/adversarial_exchange qubx QUBX_PYTHON="$qubx_env/venv/bin/python"
 ```
 
-The command runs five integration tests and re-decodes each saved pin
-capture. It checks ARMED, both request pulses, verdict and release timing,
-UART bytes and start clocks against the reported race. It recomputes the
-three gateway ledgers and shortest witnesses before passing all 396 events
-through Qubx's unmodified `SimulatedAccountManager`. It checks the position, final order
-status and deal count for all 132 sessions. It writes `build/qubx.json` with
-the report digest and each reducer result, then adds Qubx to the HTML selector.
-Recording a new demo regenerates the base HTML. Run the optional check again
-to attach Qubx results to that capture.
+This target runs five integration tests, re-decodes every saved pin trace
+(checking ARMED, request pulses, verdict and release timing, UART bytes, and
+start clocks), recomputes all three gateway ledgers and minimal witnesses,
+and feeds all 396 events through Qubx's unmodified `SimulatedAccountManager`.
+It verifies final position, order status, and deal count across all 132
+sessions, writes `build/qubx.json` bound to the report digest, and injects
+Qubx into the HTML viewer (rerun this step whenever a fresh demo regenerates
+the base HTML).
 
-The [adapter](qubx_replay.py) uses a fresh account per buy, a synthetic LAB
-stock priced at $1, zero fees and synthetic times. It uses order ID and
-sequence to assign a stable trade ID. The pending cancel is local before
-event 4. The adapter forwards every repeated event. Qubx 5.9.0 matched all
-sessions here. No live connectors or credentials are used. This experiment
-covers one order, one full fill or cancel, and at most one replay. Partial
-fills, book depth, network transport and physical hardware remain untested.
+The [adapter](qubx_replay.py) creates a fresh account per buy with a
+synthetic LAB stock at $1, zero fees, synthetic timestamps, and stable trade
+IDs derived from order ID and sequence. It tracks pending cancel locally
+before event 4 and forwards every repeated event. Qubx 5.9.0 matched all
+sessions here with no live connectors or credentials; note that this test
+covers only a single order, one full fill or cancel, and at most one replay,
+leaving partial fills, order-book depth, network transport, and physical
+hardware untested.

@@ -1,7 +1,10 @@
 # Three protocols nobody had planned for
 
-Three fresh AI agents got the documentation, the compiler and one [task sheet](SCENARIOS.md). None had seen this chip.
-Each wrote the programs for one protocol, and hidden tests judged them once. **All nine passed.**
+To test whether Proteus can be programmed for protocols it was not designed
+on, we gave three fresh AI agents the documentation, the compiler, a model of
+the chip, and one [task sheet](SCENARIOS.md). None of them had seen this chip
+before; each implemented one protocol, and hidden benches graded their
+submissions once. **All nine scenarios passed.**
 
 | Scenario | What the chip does | Rows of 512 | Score |
 |---|---|---:|---|
@@ -15,12 +18,18 @@ Each wrote the programs for one protocol, and hidden tests judged them once. **A
 | `can_tx_hostcrc` | As `can_tx`, but the **host** prepares the bits and the CRC | 30 | pass |
 | `swd_write_hostparity` | As `swd_write`, but the **host** prepares the parity bits | 44 | pass |
 
-That is **7 of 7 on the chip and 2 of 2 with the host's help**. The agents took 7, 8 and 10 minutes, tests of their
-own included. The [programs](programs/) are as they handed them in.
+That comes to **7 of 7 on the chip and 2 of 2 with host help**.
+The agents finished in 7, 8 and 10 minutes, including their own
+tests, and the [programs](programs/) are committed exactly as
+submitted.
 
-The [rules and fingerprints](../../notes/sealed-test.md) were published before the agents started.
+We published the [rules and file fingerprints](../../notes/sealed-test.md)
+before any agent began.
 
 ## Is the score real?
+
+Five checks, all in simulation, test the benches and compare the cycle model
+with the RTL and the routed gates:
 
 | Check | Result |
 |---|---|
@@ -30,27 +39,34 @@ The [rules and fingerprints](../../notes/sealed-test.md) were published before t
 | Those pins replayed on the gates of the [routed layout](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515) | 1,106,428 of 1,106,428 clocks match. One inverted output is noticed |
 | 540 rounds of random traffic under the same checks | 540 pass, 1,800 runs, 60,750,426 clocks |
 
-The last row was written after the score, so it adds coverage and is not part of it.
+The random-traffic sweep was added after scoring, so it expands coverage
+rather than forming part of the original score.
 
 ## What it does not show
 
-* **The agents already knew these protocols.** They are the same kind of model that built the chip. The test shows
-  that the documentation is enough for such an agent. It does not show that a person would find it easy.
-* **The sheet narrows the standards.** There is no arbitration, no error frame and no automatic retry.
-* **It is simulation.** The gate models have no wire delays, and no real CAN, JTAG or SWD part was involved.
+* **The agents already knew these protocols** and are the same kind of
+  model that built the chip. This test shows that the documentation is enough
+  for such an agent, not that a person would find it easy.
+* **The task sheet narrows the standards.** It leaves out CAN arbitration,
+  error frames, and automatic retries.
+* **Everything ran in simulation.** The gate netlist omits wire delays, and
+  no physical CAN, JTAG, or SWD hardware was connected.
 
 ## What went wrong on the way
 
-The sandbox let the agents run commands and refused to let them save files, which was a mistake in our setup. The CAN
-and JTAG agents printed their programs in their replies, with the SHA-256 of each image they had tested. The five
-images built from that text have those hashes. The SWD agent left its files in the temporary folder it was allowed to
-use. Nobody got a second attempt.
+Because of a mistake in our sandbox configuration, the agents could run
+commands but could not save files to the workspace. The CAN and JTAG agents
+printed their programs in their replies along with the SHA-256 of each
+compiled image they had tested, and rebuilding from that text reproduced all
+five hashes exactly. The SWD agent wrote its files into the allowed
+temporary folder. No agent received a second try.
 
-After scoring, a control run overwrote the judge's `result.json`. We made it again from the same images. Its printed
-output is identical to the scored one.
+During post-scoring checks, a control run overwrote the judge's
+`result.json`. We regenerated it from the exact same submitted images, and
+its printed output matches the original scored run verbatim.
 
-The agents also listed what the documentation left unclear. The [programming guide](../../docs/programming.md) and the
-[ISA](../../docs/isa.md) now cover those points.
+The agents also listed what the documentation had left unclear, and we updated both the [programming guide](../../docs/programming.md)
+and the [ISA reference](../../docs/isa.md) accordingly.
 
 ## Run it
 
@@ -63,5 +79,7 @@ python3 test/sealed/sweep.py --rounds 60                                        
 PROTEUS_REPO=. python3 test/sealed/selftest.py                                    # the benches, against planted faults
 ```
 
-`whole_chip.py --help` says how to replay the pins on a netlist. The benches, the sheet, the judge and the
-[review](REVIEW.md) are unchanged since before the test. Check with `cd test/sealed && shasum -a 256 -c SHA256SUMS`.
+Run `whole_chip.py --help` to see how to replay the pin traces against a
+gate netlist. The benches, task sheet, judge, and [review](REVIEW.md) have
+not been modified since before the test; verify them with
+`cd test/sealed && shasum -a 256 -c SHA256SUMS`.

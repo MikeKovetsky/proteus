@@ -1,18 +1,20 @@
 # Verify Proteus
 
-A controller can sample the wrong bit even when a high-level model predicts
-the right byte. A pin test can pass even when two implementations disagree
-internally. The suites below check both and deliberately inject failures
-to test the comparisons.
+High-level simulations and pin-level tests catch different mistakes: a real
+controller can sample the wrong bit even when a software model predicts the
+right byte, and a pin test can pass even while two internal implementations
+drift apart. The verification suites below check both levels and deliberately
+inject faults to test that the comparisons catch them.
 
 [Recorded results by revision](../WRITEUP.md#4-verification) · [Pin and command reference](../docs/info.md) · [Public captures](../docs/replays/) · [CI workflow](../.github/workflows/test.yaml)
 
 ## Start here
 
-Run from the repository root. Use a full Git checkout for the archived host
-and the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build) for
-Verilator, Icarus, cocotb and Yosys. Adjust the environment path for your
-installation. The Python compiler, harness and model use the standard library.
+Run everything from the repository root inside a full Git checkout (needed
+for the archived-host regression) with the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build)
+sourced for Verilator, Icarus, cocotb, and Yosys. Adjust the environment
+script path for your installation; the Python compiler, harness, and cycle
+model rely only on the standard library.
 
 ```sh
 source ~/oss-cad-suite/environment
@@ -23,10 +25,11 @@ make -C test lint
 make -C test parallel SIM=verilator
 ```
 
-Look for `uart_8e1: ok`, 14 passing scenarios and a merged pin report with
-`TESTS=130 PASS=130 FAIL=0 ERROR=0 SKIP=0`. The [runner](run_parallel.py)
-builds once, partitions the tests and merges XML. To cap workers and keep
-a separate report, use `python3 test/run_parallel.py --sim icarus --jobs 2 --out /tmp/proteus-pins.xml`.
+A clean run prints `uart_8e1: ok`, 14 passing scenarios, and a merged pin
+summary reading `TESTS=130 PASS=130 FAIL=0 ERROR=0 SKIP=0`. The [parallel
+runner](run_parallel.py) compiles once, splits the tests across workers, and
+merges their XML reports. To limit parallelism and save a separate report,
+run `python3 test/run_parallel.py --sim icarus --jobs 2 --out /tmp/proteus-pins.xml`.
 
 ## Pick the check that can disprove your change
 
@@ -48,8 +51,8 @@ a separate report, use `python3 test/run_parallel.py --sim icarus --jobs 2 --out
 
 ## The pin tests
 
-For a single cocotb run with waveforms, change into `test/` in a subshell.
-Check the XML as well as the Make exit code.
+To run cocotb serially with full waveform capture, enter `test/` in a
+subshell and check both Make's exit status and the generated XML:
 
 ```sh
 (
@@ -59,8 +62,9 @@ Check the XML as well as the Make exit code.
 )
 ```
 
-Open `test/tb.fst` in GTKWave or Surfer. The parallel runner disables dumps.
-For one module, add `COCOTB_TEST_MODULES=test_v2` to the serial Make command.
+Waveforms are written to `test/tb.fst` for GTKWave or Surfer (the parallel
+runner disables dumps). To run a single module, pass
+`COCOTB_TEST_MODULES=test_v2` to the serial Make command.
 
 | File | What it observes |
 |---|---|
@@ -72,24 +76,27 @@ For one module, add `COCOTB_TEST_MODULES=test_v2` to the serial Make command.
 | [test_programs.py](test_programs.py) | Shipped programs, alternate rates and modes, aborted frames and late hosts |
 | [test_v2.py](test_v2.py) | Indexed dispatch, trace, strobe handling and protocol extensions |
 
-The scenario tests interact through top-level pins. A separate structural
-test inspects the SRAM ties because an unattended simulator can continue
-after `$stop`. The protocol peers share no code with the compiler, harness
-or cycle model. Push-pull tests check that the chip actually drives a level
-even when the pull would produce the same observed bit.
+Every scenario test communicates solely through the top-level pins. A
+separate structural check inspects the SRAM pin ties explicitly because an
+unattended simulator can continue past `$stop`. None of the protocol peers
+share code with the compiler, harness, or cycle model, and push-pull tests
+check that Proteus actually drives a level even when the pull would produce
+the same observed bit.
 
-Icarus uses a 16,666 ps period, about 60.0024 MHz. The bench converts clock
-counts to time at the nominal 60 MHz. The I²C scenarios retime the two
-program constants to `80, 62` and `310, 285`. The program suite also runs
-both shipped images, including the full 25 ms timeout and a 1.1 ms variant
-for the sweep of timeout positions.
+Icarus runs with a 16,666 ps clock period (about 60.0024 MHz), while the
+testbench converts clock counts to time using the nominal 60 MHz rate. The
+I²C scenarios adjust the two program timing constants to `80, 62` and
+`310, 285`; the full program suite also runs both shipped images, covering
+both the full 25 ms bus-stuck timeout and a 1.1 ms variant for sweeping
+timeout positions.
 
 ### Independent protocol drivers
 
-The [oracle suite](oracle/test_oracle.py) uses unmodified third-party UART,
-I²C and SPI packages. The following puts the pinned packages in a temporary
-directory using `uv` while keeping the simulator’s Python and cocotb.
-CI uses the [pinned test dependencies](requirements.txt).
+The [oracle suite](oracle/test_oracle.py) tests Proteus against unmodified
+third-party UART, I²C, and SPI packages. You can install the pinned versions
+into a temporary directory with `uv` without disturbing your OSS CAD Suite
+Python and cocotb environment (CI installs from [the pinned test
+requirements](requirements.txt)):
 
 ```sh
 oracle_deps=$(mktemp -d)
@@ -104,30 +111,32 @@ uv pip install --target "$oracle_deps" --no-deps cocotbext-uart==0.1.4 cocotbext
 
 ### The historical I2C conflict
 
-The [frozen v1 gap suite](known_gaps.py) has one expected failure out of
-five. It requests a direct read with `50 00 01` hex. Scenario 7 requires
-an address+W and a repeated START for the same input. Both tests remain
-intact. The direct-read command is `D0 00 01`. The [paired tests](test_i2c_commands.py)
-exercise both forms at 100 and 400 kHz. To inspect the conflict separately,
-run `(cd test && make -B COCOTB_TEST_MODULES=known_gaps)`.
+One test out of five in the [frozen v1 gap suite](known_gaps.py) is an
+expected failure: it expects `50 00 01` hex to perform a direct read,
+whereas scenario 7 requires `50 00 01` to issue an address-write followed by
+a repeated START. We kept both tests unchanged; the explicit direct-read
+command is `D0 00 01`, and [the paired wire tests](test_i2c_commands.py)
+verify both forms at 100 and 400 kHz. To inspect the conflict directly, run
+`(cd test && make -B COCOTB_TEST_MODULES=known_gaps)`.
 
 ### Clock recovery
 
-[The Ethernet sweep](test_eth_phase.py) combines 17 starting offsets, five
-drift values from −400 to +400 ppm and seven timing patterns. It tests
-up to ±13.5 ns edge displacement and recovery after an idle pulse and a
-missing FCS. The original long-frame test uses 5.5 ns jitter. Run
-`python3 test/eth10_jitter_limit.py` to see two inputs that a single-phase
-60 MHz sampler cannot distinguish.
+[The Ethernet phase sweep](test_eth_phase.py) crosses 17 starting offsets,
+five clock-drift settings from −400 to +400 ppm, and seven timing patterns
+with up to ±13.5 ns of edge displacement, plus recovery after an idle link
+pulse and a frame missing its FCS (the original long-frame test checks
+5.5 ns jitter). Run `python3 test/eth10_jitter_limit.py` to see two concrete
+waveforms that a single-phase 60 MHz sampler cannot tell apart.
 
 ## Clock-by-clock comparison
 
-[Lockstep](lockstep/) records the cycle model on the common benchmarks,
-300 random programs and targeted traces. Verilator replays these into the
-core. Each clock checks pad registers, the model-order host answers and
-overflow. The top-level nibble interface and registered host status have
-their own pin tests. The recorded run covers **324 traces and 3,054,352
-clocks**. The mutation pass detected all 23 deliberate changes.
+[The lockstep suite](lockstep/) records cycle-by-cycle traces from the
+Python model across all common benchmarks, 300 random programs, and targeted
+edge cases, then replays them into the RTL core under Verilator. On every
+clock it compares pad registers, model-order host outputs, and overflow
+(while the top-level nibble link and registered host status are covered by
+the pin tests). The recorded snapshot checks **324 traces and 3,054,352
+clocks**, and the mutation runner caught all 23 planted RTL faults.
 
 ```sh
 make -C test lockstep
@@ -135,15 +144,16 @@ make -C test lockstep RANDOM=1000 SEED=7
 make -C test mutants
 ```
 
-A mismatch reports the trace, step, signal and two values. Exit 1 plus a
-matching witness count in the final summary identifies a detected mutation.
-Exit 2 covers unreadable or malformed input. A crash or incomplete report
-stops scoring. The [replay error checks](lockstep/test_replay.py) exercise
-missing, empty, truncated and extended traces against the real binary.
-Reproduce the same seed before changing the implementation. If Verilator reports a
-missing `verilated.h` under an old installation path, move the generated
-`test/lockstep/build/` directory aside and rerun with the intended OSS
-CAD Suite active. Generated Make dependencies contain absolute paths.
+On any disagreement, the harness prints the trace, step, signal name, and
+both values. For mutation testing, exit code 1 accompanied by a matching
+witness count in the summary marks a detected fault, exit code 2 signals
+unreadable or malformed input, and a crash or incomplete report stops the
+scoring. The [replay error checks](lockstep/test_replay.py) test missing, empty,
+truncated, and extended traces against the compiled binary. Always reproduce
+the same seed before editing RTL; if Verilator complains about a missing
+`verilated.h` from an earlier install path, move `test/lockstep/build/`
+aside and rebuild with the active OSS CAD Suite because generated Make
+dependencies embed absolute paths.
 
 ## Replacement and trading tests
 
@@ -154,17 +164,19 @@ make -C examples/adversarial_exchange test
 make -C examples/qubx_risk_gate test
 ```
 
-The [learner suite](learn/) checks isolation, generated programs, reset
-offsets, the archived host, native target firmware and two-chip substitution.
-The [verification tests](learn/test_verification.py) also exercise the SPI
-timing limits, the 27 MHz board clock, digest checks and failed pin capture.
-The [blind swap](../examples/blind_swap/) adds a frozen public rehearsal.
-The [learned venue](../examples/mystery_exchange/) compares successors
-and searches for short failures. The [single-order venue](../examples/adversarial_exchange/)
-has an independent Icarus oracle. The [order gate](../examples/qubx_risk_gate/)
-sweeps 1,024 transmit offsets, rearming during receipt and commit times
-on both sides of a refill. Both optional Qubx checks use simulated accounts and can share one
-Python environment separate from the CAD tools.
+The [learner suite](learn/) verifies lab isolation, compiled replacements,
+reset-offset sweeps, the archived first host, native target firmware, and
+two-chip swaps. Its [verification tests](learn/test_verification.py) also
+cover SPI timing margins, the 27 MHz FPGA clock, digest verification, and
+failed pin capture. The [blind swap](../examples/blind_swap/) adds
+a frozen public rehearsal, the [learned venue](../examples/mystery_exchange/)
+compares successors and hunts for short client failures, the [single-order
+venue](../examples/adversarial_exchange/) checks against an independent
+Icarus oracle, and the [order gate](../examples/qubx_risk_gate/) sweeps
+1,024 transmit kill offsets, rearming during receive, and commits straddling
+refill boundaries. Both optional Qubx checks run against simulated
+accounts and can share a single Python virtual environment outside the CAD
+tools.
 
 ## Independently chosen protocol
 
@@ -173,23 +185,24 @@ LEARN_JOBS=2 make -C examples/spanrail test
 python3 -m examples.spanrail.verify
 ```
 
-The [SpanRail suite](../examples/spanrail/) runs the actual top and its
-host link in Verilator, checks 99 public pin traces and sweeps controller
-timing. It also inverts the program's parity branch and disconnects the
-host in separate failure controls. The second command checks the frozen
-records, source files and rebuilt program. The private exam stays offline.
+The [SpanRail suite](../examples/spanrail/) simulates the full chip and host
+link in Verilator, verifies 99 public pin traces, sweeps controller timing,
+and checks negative controls that invert the parity branch or disconnect the
+host. The second command validates the frozen records, source hashes, and
+rebuilt binary; the sealed grader traces remain offline.
 
 ## Gate-level simulation
 
-For the film’s controller test, see [Replay the film on IHP gates](../examples/blind_swap/film/#replay-the-film-on-ihp-gates).
-It exercises the loader and SPI pins on an IHP netlist, including the
-one-bit fault. It runs separately from the 130 pin tests below.
+For the Stand-In film's standalone gate check, see [Replay the film on IHP
+gates](../examples/blind_swap/film/#replay-the-film-on-ihp-gates), which
+verifies the loader, SPI pins, and one-bit fault independently of the 130
+pin tests below.
 
-The [synthesis flow](synth/Makefile) fetches two pinned Liberty files on
-first use. Its path estimate excludes routing. To rerun the functional
-mapped tests, set `PDK_ROOT` to a directory containing
-`ihp-sg13cmos5l/libs.ref` with the IHP IO, standard-cell and UDP Verilog
-models. In a clean test directory, use the following sequence.
+The [synthesis Makefile](synth/Makefile) downloads two pinned Liberty files
+on first use and reports a pre-wire timing estimate. To run functional tests
+against the mapped IHP netlist, point `PDK_ROOT` to a directory containing
+`ihp-sg13cmos5l/libs.ref` with the IHP I/O, standard-cell, and UDP Verilog
+models, then run in a clean test tree:
 
 ```sh
 make -C test/synth generic ihp timing
@@ -197,68 +210,76 @@ cp test/synth/build/ihp_netlist.v test/gate_level_netlist.v
 make -C test parallel GATES=yes
 ```
 
-Check which netlist you use. The copy above selects a **pre-layout** netlist.
-The [GDS workflow](../.github/workflows/gds.yaml) instead supplies a routed
-netlist at the same path. Both use [IHP’s SRAM model](ihp_sram/). The
-[routed run for `60922cf`](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815/job/150967681017)
-passed 130/130 tests including the revised RTL. For a new revision, verify
-the GDS, precheck and routed jobs at that exact SHA.
+Check which netlist you use: the copy above selects the **pre-layout** mapped
+netlist, whereas the [GDS workflow](../.github/workflows/gds.yaml) supplies
+the post-layout routed netlist at the same path. Both link against [IHP's
+SRAM model](ihp_sram/). The [routed run for
+`04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157971134024)
+passed 130/130 tests on the revised RTL; for any newer commit, check the GDS,
+precheck, and routed gate-level jobs at that exact SHA.
 
 <details>
 <summary>Historical gate-level runs and model differences</summary>
 
-All the tests are written to run there. On 2026-11-22 an earlier 28 of them passed on that mapped netlist under
-cocotb 2.1-dev, with stand-in cell models made from the liberty's logic functions: with zero delay, and with 0.08 ns
-gates and 0.6 ns flops (17 and 18 minutes of CPU on a busy laptop). The programs have changed since. With a delayed
-tie cell the SRAM model prints an `A_DLY` error at time 0 and runs on. That is the stand-in's doing.
+Every pin test is written to run at the gate level too. On 2026-11-22, an
+earlier set of 28 tests passed on the mapped netlist under cocotb 2.1-dev
+using stand-in cell models derived from Liberty logic functions, both with
+zero delay and with 0.08 ns gates and 0.6 ns flops (17 and 18 minutes of CPU
+on a busy laptop). Programs have changed since then. Note that with a
+delayed tie cell, the SRAM model prints an `A_DLY` error at time 0 and
+continues; that is an artifact of the stand-in tie cell.
 
-Later that day the same 28 passed on the routed netlist of `a60b878`, with IHP's own cell models and the cocotb
-2.0.1 that CI installs ([run 45050985947](https://github.com/MikeKovetsky/proteus/actions/runs/45050985947)):
-2.2 million clocks in 13 minutes. With the fixed programs, all 122 tests then passed on the routed netlist of
-`539d19e` ([run 45060257274](https://github.com/MikeKovetsky/proteus/actions/runs/45060257274)): 9.1 million
-clocks in 43 minutes.
+Later that day the same 28 tests passed on the routed netlist of `a60b878`
+using IHP's official cell models and CI's cocotb 2.0.1 ([run 45050985947](https://github.com/MikeKovetsky/proteus/actions/runs/45050985947)),
+running 2.2 million clocks in 13 minutes. After the program fixes, all 122
+tests passed on the routed netlist of `539d19e` ([run 45060257274](https://github.com/MikeKovetsky/proteus/actions/runs/45060257274)),
+running 9.1 million clocks in 43 minutes.
 
 </details>
 
 ## Maintaining the verification record
 
-After rerunning a suite, update the [snapshot](../docs/verification.json)
-with its actual result and revision. Run `python3 test/evidence.py` to
-render the write-up and `python3 test/evidence.py --check` to check the table
-and RTL fingerprint. Neither command runs a simulation. A changed RTL hash
-requires new measurements. Keep routed evidence attached to its own commit.
+Whenever you rerun a suite, record its exact result and commit in
+[docs/verification.json](../docs/verification.json), then run
+`python3 test/evidence.py` to regenerate the write-up table and
+`python3 test/evidence.py --check` to verify both the table and the RTL
+fingerprint. Neither script executes simulations; any change to the RTL hash
+requires fresh measurements, and routed layout numbers must stay tied to the
+exact commit that produced them.
 
 ### Where the limits come from
 
-The original AI review on 2026-11-21 used text copies, some scanned.
-The constants in [protocols/](protocols/) distinguish protocol references
-from scenario-specific choices.
+The original AI review on 2026-11-21 worked from text copies of these
+sources, some of them scanned. The constants in [protocols/](protocols/)
+distinguish protocol references from scenario-specific choices:
 
-1. **CRCs.** The [RevEng catalogue](https://reveng.sourceforge.io/crc-catalogue/all.htm) has the parameters, check
-   values and codewords. `zlib` is a second CRC-32.
-2. **I2C.** NXP's UM10204 revision 7.0, table 11 and its notes
-   ([text copy](https://github.com/zhengboon/EE2028Assign2/blob/main/datasheets/UM10204%20I2C-bus%20specification%20and%20user%20manual.txt)).
-   The same figures are in
-   [Linux's timing table](https://github.com/torvalds/linux/blob/master/drivers/i2c/busses/i2c-rk3x.c), and the
-   300 ns hold is in [NXP's PCA9685 data sheet](https://github.com/thepinkmile/Enigma-NG/blob/main/design/Datasheets/PCA9685-datasheet.md), note 4.
+1. **CRCs.** Parameters, check values, and codewords come from the [RevEng
+   catalogue](https://reveng.sourceforge.io/crc-catalogue/all.htm), with
+   `zlib` as a second CRC-32 cross-check.
+2. **I2C.** NXP's UM10204 revision 7.0, table 11 and its notes ([text copy](https://github.com/zhengboon/EE2028Assign2/blob/main/datasheets/UM10204%20I2C-bus%20specification%20and%20user%20manual.txt)),
+   matching [Linux's timing table](https://github.com/torvalds/linux/blob/master/drivers/i2c/busses/i2c-rk3x.c),
+   plus the 300 ns hold time from [NXP's PCA9685 datasheet](https://github.com/thepinkmile/Enigma-NG/blob/main/design/Datasheets/PCA9685-datasheet.md), note 4.
 3. **Low-speed USB.** The [USB 2.0 specification](https://archive.org/download/USB-2.0/Universal%20Serial%20Bus%20Specification%2C%20Revision%202.0_djvu.txt),
-   tables 7-10 and 8-1, and sections 7.1.7 to 7.1.18.
-4. **10BASE-T.** The original review used two secondary sources,
-   [Cirrus's CS8900A](https://archive.org/details/bitsavers_crystalSemsCS8900Ads200401_1850904) and
-   [Level One's LXT901A](https://archive.org/details/bitsavers_levelOneetLXT901907200712_459592) data sheets.
-   The review did not consult IEEE 802.3 itself. Treat these limits as test conditions.
+   tables 7-10 and 8-1 and sections 7.1.7 to 7.1.18.
+4. **10BASE-T.** Two secondary datasheets, [Cirrus CS8900A](https://archive.org/details/bitsavers_crystalSemsCS8900Ads200401_1850904)
+   and [Level One LXT901A](https://archive.org/details/bitsavers_levelOneetLXT901907200712_459592),
+   were used. The review did not consult IEEE 802.3 itself, so treat these
+   limits as test conditions.
 5. **PS/2.** [IBM's PS/2 Hardware Interface Technical Reference](https://archive.org/details/ps-2-hardware-interface-technical-reference-ocr),
    "Keyboard and Auxiliary Device Controller (Type 1)", figures 7 and 8.
-6. **1-Wire.** The AC tables of Maxim's [DS18B20](https://archive.org/details/manuallib-id-2607118) and
-   [DS2401](https://archive.org/details/manuallib-id-2600669) data sheets.
-7. **WS2812B.** Worldsemi's [first data sheet](https://github.com/crimpdeq/crimpdeq-pcb/blob/main/datasheets/WS2812B.md)
-   and [WS2812B-V5's](https://github.com/Averyy/pcbparts-mcp/blob/main/data/design-rules/rules_sources/misc/leds/worldsemi-ws2812b-v5.md).
-8. **SPI.** The shape and the lead, trail and idle times are
-   [Motorola's SPI Block Guide's](https://archive.org/details/manualzilla-id-6909510). The target's 50 ns answer is
-   a [25LC256's](https://archive.org/details/manuallib-id-2628863). The rest is the scenario's or the test's own.
-9. **UART.** The baud rates and the 2% are the scenarios'.
+6. **1-Wire.** AC timing tables from Maxim's [DS18B20](https://archive.org/details/manuallib-id-2607118)
+   and [DS2401](https://archive.org/details/manuallib-id-2600669) datasheets.
+7. **WS2812B.** Worldsemi's [original datasheet](https://github.com/crimpdeq/crimpdeq-pcb/blob/main/datasheets/WS2812B.md)
+   and [WS2812B-V5 datasheet](https://github.com/Averyy/pcbparts-mcp/blob/main/data/design-rules/rules_sources/misc/leds/worldsemi-ws2812b-v5.md).
+8. **SPI.** Waveform shape and lead, trail, and idle bounds come from
+   [Motorola's SPI Block Guide](https://archive.org/details/manualzilla-id-6909510),
+   and the target's 50 ns response time comes from the [25LC256 datasheet](https://archive.org/details/manuallib-id-2628863);
+   the rest are the scenario's or the test's own.
+9. **UART.** Baud rates and the 2% tolerance come from the scenarios.
 
-These figures are the tests' own choices, so no source can confirm them: the 2 ns pad delay, SPI's MOSI margin and
-100 ns MISO release, the I2C target's 10 ns margin and the stricter reading of tVD;DAT's note 3, the 1-Wire bus's
-1 us rise and the device's 30 us sampling point, PS/2's 50 us between frames and its 2 ms resync gap, and counting
-the Ethernet interframe gap from the end of TP_IDL.
+Finally, several numbers are testbench conventions that no source can
+confirm: the 2 ns pad delay, SPI's MOSI margin and 100 ns MISO
+release time, the I2C target's 10 ns margin and stricter reading of
+tVD;DAT's note 3, the 1-Wire bus's 1 us rise time and the device's 30 us
+sampling point, PS/2's 50 us inter-frame gap and 2 ms resync gap, and measuring the Ethernet
+interframe gap from the end of TP_IDL.

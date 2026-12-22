@@ -1,18 +1,21 @@
 # Recover a Star Battle program from gates
 
-Can a computer generate the program without receiving the rules, answers
-or region map as data? **Yes, if it can inspect the logic gates and the
-circuit fits the supported model.** We designed this method knowing the
-puzzle. The tool recognizes counting and pair constraints and uses a
-specialized compiler. It starts with [sraghup7’s reconstruction](https://github.com/sraghup7/jane-street-asic-puzzle-2026/tree/044d28569c84d0957060229a787ca0f71823eddc/build)
-of [Jane Street’s device](https://blog.janestreet.com/asic-puzzle-results/).
-It assumes the external clock, reset, enable, frame length, data pins
-and success pin are known. Recovering gates from a layout is separate work.
+Can host software compile a working Proteus program for Jane Street's Star
+Battle chip without being handed the puzzle rules, answers, or region map?
+**Yes, if it can inspect the gate netlist and the circuit fits our
+constraint model.** We built this analyzer knowing the structure of the
+puzzle: it looks for population counts and forbidden-pair constraints and
+feeds a specialized compiler. Starting from [sraghup7's gate
+reconstruction](https://github.com/sraghup7/jane-street-asic-puzzle-2026/tree/044d28569c84d0957060229a787ca0f71823eddc/build)
+of [Jane Street's chip](https://blog.janestreet.com/asic-puzzle-results/),
+it assumes the clock, reset, enable, frame length, data pins, and success
+pin are already known (extracting gates from silicon layout is separate
+work).
 
 ## Reproduce
 
-Run from the repository root with Python 3.11 and the OSS CAD Suite.
-The runner uses Yosys, Z3, Verilator and Icarus.
+Run from the repository root with Python 3.11 and the OSS CAD Suite (using
+Yosys, Z3, Verilator, and Icarus):
 
 ```sh
 source ~/oss-cad-suite/environment
@@ -21,81 +24,78 @@ python3 -B -m examples.starbattle.discovery --fetch --probe
 python3 -B -m unittest examples.starbattle.discovery.test_discovery
 ```
 
-Add `--out NEW_DIRECTORY` to retain both compiled images, their assembly,
-the inferred machine settings and a test receipt. Omit `--probe` to skip
-the separate experiment using only pins. Use `--reference-dir DIR`
-instead of `--fetch` for local copies of the [three pinned files](../sources.py).
-The [recorded results](results.json) include image and model digests.
+Pass `--out NEW_DIRECTORY` to save both compiled binaries, their assembly,
+inferred settings, and a test receipt; drop `--probe` to skip the black-box
+pin experiment; or pass `--reference-dir DIR` instead of `--fetch` if you
+have local copies of the [three pinned files](../sources.py). Published
+image and model digests are recorded in [results.json](results.json).
 
 ## What the pins tell us
 
-[The probe](probe.py) tries the all-zero and all-one inputs, every single
-change to either input, 1,024 seeded random requests and eight random
-requests at each remaining interior weight. It sees only responses.
-Of the 2,212 distinct boards, 2,210 receive `TRY AGAIN`. The others get
-`EMPTY SKY` and `BIG BANG`. None wins or exposes the adjacency hint.
+[probe.py](probe.py) queries the circuit strictly through its pins, testing
+all-zero, all-one, every single-bit perturbation of both, 1,024 seeded
+random boards, and eight random boards at each remaining Hamming weight.
+Across all 2,212 boards, 2,210 return `TRY AGAIN`, the empty and full boards
+return `EMPTY SKY` and `BIG BANG`, and none wins or triggers the adjacency
+hint.
 
-This finite experiment does not rule out a better probing strategy.
-Without assumptions on the target, two devices can agree on every query
-and differ on one untested input. Even a previously discovered winner
-would tell us little about the other responses.
+That finite test does not prove no smarter probing strategy could exist,
+though without structural assumptions two black boxes can agree on every
+query and still disagree on a single untested board (and even finding one
+winner would reveal little about the other messages).
 
 ## What the gates reveal
 
-1. [The runner](__main__.py) loads only the two hash-checked circuit
-   files for discovery. Yosys flattens the circuit into registers, AND
-   gates and inverters. A fresh isolated Python process runs the three
-   analysis modules in a temporary directory with the graph. This
-   separates the inputs for auditing. It is not a security sandbox.
-2. [The circuit model](circuit.py) follows the gates through one complete
-   frame. Each of the 121 data bits is a separate Boolean variable.
-   Registers without reset receive independent symbolic initial values.
-   The tool rejects any output with a remaining dependency on those
-   initial values. It analyzes the undriven wire held low and high in
-   separate runs.
-3. [The solver](recover.py) asks for an input producing a waveform it
-   has never seen. It blocks the whole reply after each discovery.
-   Exhaustion gives five distinct replies. A separate query asks for a
-   second successful input and finds none. The compiler receives neither
-   the winning board nor the recorded test waveform.
-4. [The analyzer](factors.py) splits the success condition into factors
-   and groups them by the input positions they use. Binary decision
-   diagrams determine whether one exact population explains a factor.
-   For other factors, two-bit probes propose forbidden pairs. The
-   reconstructed expression must equal the original decision diagram.
-   An unsupported factor stops the run.
-5. The computer finds 33 sets requiring two stars each, a total count
-   of 22 and 420 excluded pairs. It checks every output bit in each
-   of six classes for a counterexample. Two classes have identical
-   replies. This symbolic result covers all 2¹²¹ inputs of the unrolled
-   gate model for the fixed frame and each fixed wire value.
-6. [The scheduler](schedule.py) finds a complete partition into blocks,
-   another into interleaved lanes, and a third irregular partition.
-   The first partition implies the total. The excluded pairs give
-   delays 1, 10, 11 and 12, including the two row boundaries.
-   The [streaming backend](../stream.py) requires that every count and
-   pair be accounted for and that the replies fit its serializer.
+1. [__main__.py](__main__.py) loads only the two hash-verified circuit files,
+   flattens them with Yosys into flip-flops, AND gates, and inverters, and
+   launches the three analysis modules inside a clean child Python process in
+   a temporary directory (providing an auditable input boundary, not a
+   security sandbox).
+2. [circuit.py](circuit.py) symbolically unrolls the gates across one full
+   frame, treating all 121 input bits as Boolean variables and assigning
+   symbolic initial values to any unreset register (aborting if any output
+   depends on them). Separate runs analyze the undriven wire tied low and
+   tied high.
+3. [recover.py](recover.py) uses Z3 to find inputs that yield unseen
+   waveforms, blocking each full reply until none are left, which gives five
+   distinct replies, and confirms there is no second winning board. Neither
+   the winning board nor the test waveform is passed to the compiler.
+4. [factors.py](factors.py) splits the win condition into factors grouped by
+   their input supports, checks exact population counts with binary decision
+   diagrams, proposes forbidden pairs via two-bit probes, and verifies exact
+   BDD equivalence, halting if any factor falls outside the supported model.
+5. This recovers 33 two-star subsets, a total star count of 22, and 420
+   forbidden pairs, then formally checks every output bit across six input
+   classes (two sharing identical replies). That symbolic equivalence holds
+   across all 2¹²¹ inputs of the unrolled gate model for the fixed frame and
+   each fixed floating-wire setting.
+6. [schedule.py](schedule.py) partitions those sets into contiguous blocks,
+   interleaved lanes, and an irregular region map (where the first partition
+   implies the total count), maps the forbidden pairs onto delays 1, 10, 11,
+   and 12 with both row boundaries, and hands off to
+   [stream.py](../stream.py), which requires that every count and pair be
+   accounted for and that the replies fit its serializer.
 
 ## Where the proof ends
 
-Both generated programs and schedules are hashed before loading the
-earlier fixtures. The checks compare the unique winner by digest and
-all 121 region memberships by sets of positions. The analyzer can
-assign new names to regions without changing the partition.
-The [bench](../bench.cpp) loads each over the normal pins. The host
-stays idle during play. A modeled shift register presents parallel
-output. Each image matches all nine output bits across 173,628 puzzle
-edges on 1,113 boards, including 312 edges from the published examples.
-Each fixed wire value is compared against its own circuit simulation.
-An additional four-state comparison checks all defined bits.
+Both compiled programs and schedules are hashed before loading the baseline
+fixtures. Checks verify the unique winning board by digest and all 121
+region memberships as position sets (region IDs may be permuted without
+changing the partition). [bench.cpp](../bench.cpp) loads each image via
+Proteus's normal host pins, keeps the host idle during play, and presents
+parallel outputs through a modeled shift register. Each image matches all
+nine output bits across 173,628 puzzle edges on 1,113 boards (including 312
+edges from both published examples), with each fixed wire value compared
+against its own circuit simulation, plus a four-state check on all defined
+bits.
 
-These are finite tests of the compiled RTL. The symbolic result applies
-to the recovered model upstream of compilation. It assumes the stated
-frame, the reconstructed gates and the unroller’s digital semantics.
-The puzzle runs at a simulated 100 kHz, one thousandth of the original
-waveform rate. There is no physical measurement.
+Keep the boundary clear: these RTL checks are finite tests, while the
+symbolic proof covers the recovered model *before* compilation under the
+stated frame, reconstructed gates, and unroller semantics. The puzzle runs
+at a simulated 100 kHz (one thousandth of the original 100 MHz waveform),
+with no physical hardware measurements.
 
-An independent synthetic unit test uses 25 inputs, one set bit per
-group and a forbidden gap of six. Changing an extra output bit within
-a class must stop discovery. A separate control rejects a three-bit
-exception that no two-bit probe exposes.
+Finally, a synthetic unit test with 25 inputs, one set bit per group, and a
+forbidden gap of six confirms that flipping an extra output bit inside a
+class halts discovery, and a separate control rejects a three-bit exception
+invisible to two-bit probes.

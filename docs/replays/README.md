@@ -1,9 +1,11 @@
 # Experiments you can open offline
 
-Download an HTML file and open it locally. Each contains its own data,
-styles and scripts. No installation, server or trading connection is needed.
-The controls select pre-recorded runs. To test a different device or timing
-policy, use the experiment guides.
+These self-contained HTML files let you inspect three recorded Proteus
+experiments. Download a file and open it locally in a browser. No
+installation, web server, or trading connection is needed, because each file
+bundles its own data, styles, and scripts. The controls switch between pre-recorded runs; if you
+want to test a different device or timing policy, follow the experiment
+guides linked in the table.
 
 | Open a capture | Try this first | Reproduce it |
 |---|---|---|
@@ -13,12 +15,13 @@ policy, use the experiment guides.
 
 ## How these copies were made
 
-The film has its own [capture and comparison steps](../../examples/blind_swap/film/#check-the-experiment).
-The remaining two files are public-card RTL captures from 2026-12-12. To rebuild them
-in fresh directories, run from the repository root with the OSS CAD Suite.
-The exchange account panel additionally needs the [separate Qubx 5.9.0
-environment](../../examples/mystery_exchange/#offline-qubx), which defines
-`qubx_env`. Omit the final command for a replay without that panel.
+The Stand-In film has its own [capture and comparison steps](../../examples/blind_swap/film/#check-the-experiment).
+The other two files are public-card RTL captures recorded on 2026-12-12. You
+can regenerate them into fresh directories from the repository root with the
+OSS CAD Suite active; note that the Mystery Exchange Qubx panel also needs
+the [separate Qubx 5.9.0 environment](../../examples/mystery_exchange/#offline-qubx)
+that sets `qubx_env` (skip the last command if you only want the replay
+without that panel):
 
 ```sh
 source ~/oss-cad-suite/environment
@@ -30,9 +33,10 @@ python3 -m examples.mystery_exchange replay "$run/venue"
 "$qubx_env/venv/bin/python" -m examples.mystery_exchange qubx "$run/venue"
 ```
 
-Inspect `"$run/spi/replay.html"` and `"$run/venue/replay.html"`. For this
-revision the SPI program SHA-256 starts with `fba48a75e908` and the exchange
-receipt SHA-256 starts with `742c6ba6bc35`. The full digests appear in the
-run output. Each run directory also contains the binary, learned model,
-revealed settings and evidence for a fresh comparison. A saved visualization
-alone cannot authenticate a run.
+Open `"$run/spi/replay.html"` and `"$run/venue/replay.html"` to inspect the
+fresh captures. For this revision, the SPI program SHA-256 begins with
+`fba48a75e908` and the exchange receipt SHA-256 begins with `742c6ba6bc35`
+(the full digests appear in the command output). Each output folder also
+saves the compiled binary, learned model, revealed settings, and evidence for
+a fresh comparison. A saved HTML visualization on its own cannot
+authenticate a run.
