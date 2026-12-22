@@ -13,7 +13,8 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "//density": "proteus: 45, not 60. On LibreLane 3.1.0rc1, 60 packs the cells so tightly beside the SRAMs that global routing overflows there and hold fails by 0.24 ns after routing (run 51119568032). 45 routes with no overflow and meets every corner (run 51119573941).",
+  "PL_TARGET_DENSITY_PCT": 45,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz. proteus targets 60 MHz: 16.6 ns.",
@@ -83,9 +84,9 @@
   "//sram": "---- proteus: two IHP RM_IHPSG13_1P_512x32_c2_bm_bist SRAMs (core.table_ram.ram_a and ram_b in the netlist) ----",
   "//sram_source": "Taken from Ken Pettit's ihp-um-janestreet-prism (src/config.json, main 2026-10-15), whose two 512x32 SRAMs pass precheck in the same orientations and on the same stripe grid, and his walkthrough https://kdp1965.github.io/ihp-um-janestreet-prism/ihp_sram_macro.html. proteus moves the pair 6 grid pitches right and spreads it to the core's top and bottom (see //macros). Values checked against the macro's LEF at IHP-Open-PDK 89d42ee6d2fd, the commit Tiny Tapeout's flow installs.",
 
-  "//meta": "The Classic flow plus three steps from librelane_plugin_proteus/ (found because LibreLane runs from the repo root): after the PDN generator, full-height stripes over each SRAM's Metal4 supply columns; after clock tree synthesis, a buffer beside each live SRAM signal pin (see //sram_buffers); after the post-CTS resizer, an antenna diode for each SRAM input pin (see //antenna).",
+  "//meta": "The Classic flow with trimmed SRAM LEFs (trim_sram_lef.py says why) plus three steps, all from librelane_plugin_proteus/ (found because LibreLane runs from the repo root): after the PDN generator, full-height stripes over each SRAM's Metal4 supply columns; after clock tree synthesis, a buffer beside each live SRAM signal pin (see //sram_buffers); after the post-CTS resizer, an antenna diode for each SRAM input pin (see //antenna).",
   "meta": {
-    "flow": "Classic",
+    "flow": "SramClassic",
     "substituting_steps": {
       "+OpenROAD.GeneratePDN": "Proteus.ExtendPowerStripes",
       "+OpenROAD.CTS": "Proteus.BuffersOnSramPins",

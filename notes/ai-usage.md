@@ -973,3 +973,13 @@ Use the [verification record](../WRITEUP.md#4-verification) for current results.
     the judge's result file, and the first gate replay joined separate runs
     and failed at the joins. The [results page](../test/sealed/) covers the
     first two. Replaying each run alone fixed the third.
+
+95. **The layout moves to LibreLane 3.1.0rc1, 22 December 2026.** Four
+    settings ran in CI. The unmodified density overflowed beside the SRAMs
+    and failed hold by 0.24 ns. Three others passed. Claude Code chose a
+    placement density of 45, which has the most setup margin and no routing
+    overflow. With the SRAM outline trimmed after Ken Pettit's recipe, the
+    illegal overlaps fell from 72 to 0, the power-grid warnings from 16,012
+    to 212 and the fanout warnings from 147 to 8 a corner. Before the merge,
+    shadow mode and the CAN, JTAG and SWD programs were replayed on the new
+    netlist and matched on every clock.

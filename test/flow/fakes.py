@@ -216,6 +216,11 @@ def load_plugin():
                 return step
             return add
 
+    class FlowFactory:
+        @staticmethod
+        def register():
+            return lambda flow: flow
+
     class Step:
         factory = Factory
 
@@ -242,11 +247,21 @@ def load_plugin():
         m.__dict__.update(attributes)
         return m
 
+    class Classic:
+        def __init__(self, config, run_dir):
+            self.config, self.run_dir = config, run_dir
+
+        def run(self, initial_state, **kwargs):
+            return self.config
+
     netgen = module("librelane.steps.netgen")
     steps = module("librelane.steps", Step=Step, netgen=netgen)
     root = module("librelane", steps=steps)
     stubs = {
         "librelane": root,
+        "librelane.common": module("librelane.common", Path=str),
+        "librelane.flows": module("librelane.flows", Flow=types.SimpleNamespace(factory=FlowFactory)),
+        "librelane.flows.classic": module("librelane.flows.classic", Classic=Classic),
         "librelane.config": module("librelane.config", Variable=variable),
         "librelane.steps": steps,
         "librelane.steps.netgen": netgen,
@@ -254,9 +269,10 @@ def load_plugin():
         "librelane.steps.openroad": module("librelane.steps.openroad", DetailedPlacement=DetailedPlacement),
         "librelane.steps.step": module("librelane.steps.step", CompositeStep=CompositeStep),
     }
-    spec = importlib.util.spec_from_file_location("plugin_under_test", os.path.join(PLUGIN, "__init__.py"))
+    spec = importlib.util.spec_from_file_location(
+        "plugin_under_test", os.path.join(PLUGIN, "__init__.py"), submodule_search_locations=[PLUGIN])
     plugin = importlib.util.module_from_spec(spec)
-    with mock.patch.dict(sys.modules, stubs):
+    with mock.patch.dict(sys.modules, dict(stubs, plugin_under_test=plugin)):
         spec.loader.exec_module(plugin)
     return plugin, registered
 

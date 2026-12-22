@@ -14,22 +14,27 @@ How it gets loaded: LibreLane imports every module on the Python path whose name
 ``librelane_plugin_`` (librelane/plugins.py), and ``python3 -m librelane`` puts the current directory first on
 that path. Tiny Tapeout's GDS action runs ``tt_tool.py --harden``, which runs LibreLane from the repository
 root, on the host and again inside LibreLane's container (same working directory), so this package is found
-both times without installing anything. src/config.json then adds the three steps to the Classic flow:
+both times without installing anything. src/config.json then selects the flow below, which is Classic with
+trimmed SRAM LEFs, and adds the three steps:
 
-    "meta": {"flow": "Classic", "substituting_steps": {
+    "meta": {"flow": "SramClassic", "substituting_steps": {
         "+OpenROAD.GeneratePDN": "Proteus.ExtendPowerStripes",
         "+OpenROAD.CTS": "Proteus.BuffersOnSramPins",
         "+OpenROAD.ResizerTimingPostCTS": "Proteus.DiodesOnSramPins"}}
 
 Nothing here may import ``odb``: that module exists only inside OpenROAD, where the odb_*.py scripts run.
 """
+import dataclasses as _dataclasses
 import json as _json
 import os
 import re as _re
 import types as _types
 from decimal import Decimal
 
+from librelane.common import Path
 from librelane.config import Variable
+from librelane.flows import Flow
+from librelane.flows.classic import Classic
 from librelane.steps import Step
 from librelane.steps.odb import OdbpyStep
 from librelane.steps.openroad import DetailedPlacement
@@ -37,9 +42,39 @@ from librelane.steps.step import CompositeStep
 
 import librelane.steps.netgen as _netgen
 
+from .trim_sram_lef import trim as _trim
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MACRO_PREFIX = "RM_IHPSG13"  # the IHP SRAMs' master names
 PIN_NET_PREFIX = "sram_pin_net_"  # the nets between the pins and their buffers; RSZ_DONT_TOUCH_RX matches it
+
+
+@Flow.factory.register()
+class SramClassic(Classic):
+    """
+    The Classic flow, reading each macro LEF without its phantom Metal4 (trim_sram_lef.py says what and why).
+
+    The database does not let a step edit a macro's obstructions, so the copies go into the run directory
+    before the first step reads them. From Pettit's plugin.
+    """
+
+    def run(self, initial_state, **kwargs):
+        macros, folder = dict(self.config.get("MACROS") or {}), os.path.join(self.run_dir, "trimmed_lef")
+        for name, macro in macros.items():
+            lefs = []
+            for lef in macro.lef:
+                with open(lef, encoding="utf8") as f:
+                    text, gaps = _trim(f.read())
+                if gaps:
+                    os.makedirs(folder, exist_ok=True)
+                    lef = Path(os.path.join(folder, os.path.basename(str(lef))))
+                    with open(lef, "w", encoding="utf8") as f:
+                        f.write(text)
+                    print(f"[INFO] {name}: cut {len(gaps)} supply gaps out of the LEF's obstructions, now {lef}")
+                lefs.append(lef)
+            macros[name] = _dataclasses.replace(macro, lef=lefs)
+        self.config = self.config.copy(MACROS=macros)
+        return super().run(initial_state, **kwargs)
 
 
 @Step.factory.register()
