@@ -60,9 +60,9 @@ how to rerun the suites, including the historical I²C conflict.
 * The revised core adds selected SPI reset, trace truncation and live mask changes.
   It has 2,114 asynchronous reset connections. Both RTL simulators and the
   mapped pre-layout IHP netlist passed 130 pin tests each.
-* [Routed revision 8f57404](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721)
+* [Routed revision 04e6f76](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
   passed precheck and 130 routed functional tests. It reported
-  +3.7451 ns slow setup slack, +0.1061 ns fast hold slack and 147
+  +3.8918 ns slow setup slack, +0.1007 ns fast hold slack and eight
   maximum-fanout warnings per corner at 60 MHz. The 28.8% effective
   utilization figure in the earlier record belongs to `2cae77c`.
 * Use the [main-branch GDS run](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)

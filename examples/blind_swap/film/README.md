@@ -81,7 +81,9 @@ On December 14 both a fresh IHP mapping and the [routed netlist from
 returned the same 71,312 bits over 3,606 transactions. Each then ran
 five more transactions with the changed program. The controller caught
 the first error in the fifth. Together these runs take 1,383,968 core
-clocks per netlist. The IHP models simulate logic without wire delays.
+clocks per netlist. On December 22 the [routed netlist from
+`04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
+gave the same result. The IHP models simulate logic without wire delays.
 The [timing report](../../../WRITEUP.md#routed-checks-on-the-revised-core)
 uses the extracted layout.
 

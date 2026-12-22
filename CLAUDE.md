@@ -83,9 +83,8 @@ test, a CI run). Nothing is submitted with a NOT MET line unless Mike has waived
 a learned copy works beside its original before it replaces it. The
 [write-up](WRITEUP.md) says what is new, credits earlier work and explains
 the layout warnings. The table below is re-marked for it. The layout
-evidence is [`8f57404`](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721),
-and [`c18952b`](https://github.com/MikeKovetsky/proteus/actions/runs/50975440624)
-passed the same four jobs with the same RTL. Side projects such as Minecraft
+evidence is [`04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515),
+which passed all four jobs with LibreLane 3.1.0rc1 and the same RTL. Side projects such as Minecraft
 and Star Battle stay in `examples/` and out of the main story.
 
 The [verification record](WRITEUP.md#4-verification) identifies the tested
@@ -181,13 +180,13 @@ No physical test was added.
 | R3 | MET in simulation | 130 RTL pin tests, six protocol oracles and four paired I2C read tests. The incompatible historical v1 plain-read expectation is documented in `test/README.md` |
 | R4 | MET structurally | `test/synth/check_resets.py` traces 2,114 asynchronous resets, plus reset and reload tests. Exhaustive convergence is unproven |
 | R5 | MET in simulation | `test_reset_reload_run_again` exercises reset and reload. Physical deselection remains untested |
-| R6 | MET for `8f57404` | The [layout report](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152146645282) passed all corners. Worst setup +3.7451 ns, hold +0.1061 ns. [Fanout and power-grid warnings](WRITEUP.md#routed-checks-on-the-revised-core) are explained in the write-up |
-| R7 | MET for `8f57404` and `c18952b` | [GDS](https://github.com/MikeKovetsky/proteus/actions/runs/50975440624) and [precheck](https://github.com/MikeKovetsky/proteus/actions/runs/50975440624/job/157394299576) passed with LibreLane 3.1.0.dev4. Tiny Tapeout's newer default, 3.1.0rc1, [failed](https://github.com/MikeKovetsky/proteus/actions/runs/49069050052) and is being fixed. Repeat on the final candidate |
+| R6 | MET for `04e6f76` | The [layout report](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157945659358) passed all corners. Worst setup +3.8918 ns, hold +0.1007 ns. [Fanout and power-grid warnings](WRITEUP.md#routed-checks-on-the-revised-core) are explained in the write-up |
+| R7 | MET for `04e6f76` | [GDS](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515) and [precheck](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157971133886) passed with LibreLane 3.1.0rc1, Tiny Tapeout's current default. Repeat on the final candidate |
 | R8 | MET locally | The candidate includes the film sources, pin replay, exchange, SpanRail, testbenches and CI checks. Verify public access to the final commit and separately hosted movie |
 | R9 | MET | [Architecture](docs/architecture.md), [ISA](docs/isa.md), [host protocol](docs/info.md) and [programming guide](docs/programming.md) cover live trace masks and the full input map. [SPI timing](learn/#reset-and-timing) covers transaction boundaries |
 | R10 | MET for the tested programs | 73/73 compiler tests, 14/14 table benches and the worked 8E1 example passed. All 768 classifier comparisons passed across the three widths. Three fresh agents programmed [CAN, JTAG and SWD](test/sealed/) from the docs alone, and 9/9 sealed scenarios passed on the only scored run |
 | R11 | NOT MET | [Competition draft](WRITEUP.md) and [AI contribution log](notes/ai-usage.md) updated on 2026-12-22. Mike has not reviewed them |
-| R12 | MET for `8f57404` and `c18952b` | All 130 pin tests passed on the mapped IHP netlist and [130/130 passed on the routed netlist](https://github.com/MikeKovetsky/proteus/actions/runs/50975440624/job/157394299370). [Shadow mode](test/learn/check_gates.py) matched RTL on that netlist for 1,101,924 clocks, and [the CAN, JTAG and SWD programs](test/sealed/) for 1,106,428. Check the final candidate's own routed result |
+| R12 | MET for `04e6f76` | All 130 pin tests passed on the mapped IHP netlist and [130/130 passed on the routed netlist](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157971134024). [Shadow mode](test/learn/check_gates.py) matched RTL on that netlist for 1,101,924 clocks, and [the CAN, JTAG and SWD programs](test/sealed/) for 1,106,428. Check the final candidate's own routed result |
 | R13 | NOT MET | No submission made in this review |
 | R14 | Evidence in simulation | [Shadow mode](WRITEUP.md#2-how-do-we-know-the-copy-is-right) runs the learned copy beside its original, flags a mistake in the transaction where it happens and corrects the copy from the recorded conversation. A limited search found no chip that does this. The [write-up](WRITEUP.md#what-is-new-and-what-we-built-on) credits the learning theory, never-stop learning and Matthias Görgens's earlier proposal. SpanRail passed 73/73 sealed traces. A physical run remains open |
 | R15 | MET | Apache-2.0 in `LICENSE` |

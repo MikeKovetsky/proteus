@@ -125,9 +125,9 @@ The current revision passed 130/130 pin tests on each of Icarus, Verilator
 and a mapped pre-layout netlist. The cycle model and RTL agreed for 3,054,352
 clocks. The tests caught all 23 planted RTL faults.
 
-[Revision `8f57404`](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721)
-passed 60 MHz layout checks, precheck and 130/130 routed tests, and the
-chip's circuit has not changed since. The [write-up](WRITEUP.md#routed-checks-on-the-revised-core)
+[Revision `04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
+passed 60 MHz layout checks, precheck and 130/130 routed tests with Tiny
+Tapeout's current build tool. The [write-up](WRITEUP.md#routed-checks-on-the-revised-core)
 explains the warnings that remain. **No result here comes from a board or
 from silicon.**
 

@@ -191,9 +191,9 @@ macros. Eight guard bits and one trace bit account for the change from
 2,105. The [reset checker](../test/synth/check_resets.py) follows every flop
 back to the reset synchronizer. The SRAMs rely on the loader.
 
-The [routed revision `60922cf`](https://github.com/MikeKovetsky/proteus/actions/runs/49074110815)
-had +3.7451 ns slow setup slack, +0.1061 ns fast hold slack and
-147 maximum-fanout warnings per corner. The local 9.542 ns decision-path
+The [routed revision `04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
+had +3.8918 ns slow setup slack, +0.1007 ns fast hold slack and
+eight maximum-fanout warnings per corner. The local 9.542 ns decision-path
 estimate excludes wiring. See the
 [measurements by revision](../WRITEUP.md#4-verification) and the
 [GDS workflow](https://github.com/MikeKovetsky/proteus/actions/workflows/gds.yaml?query=branch%3Amain)

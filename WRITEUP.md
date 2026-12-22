@@ -273,7 +273,7 @@ and resets at the chosen timing.
 We also [ran the film program on IHP gates](examples/blind_swap/film/#replay-the-film-on-ihp-gates).
 The test loads all 901 bytes through the pins and holds the host input
 fixed while the controller runs. The freshly mapped circuit and the
-routed netlist from `60922cf` each returned 71,312 correct bits across
+routed netlist from `04e6f76` each returned 71,312 correct bits across
 3,606 transactions. A second load with the bad bit produced the same
 failure on transaction five in both circuits. These are functional
 simulations. [Static timing](#routed-checks-on-the-revised-core) uses
@@ -350,35 +350,41 @@ Local snapshot from 2026-12-12 for RTL fingerprint `f384a8842133cbbd`. Tools wer
 
 ### Routed checks on the revised core
 
-The [layout of `8f57404`](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721)
-has the current RTL. Rebuilding it for [`c18952b`](https://github.com/MikeKovetsky/proteus/actions/runs/50975440624)
-gave the same routed netlist, byte for byte. [Tiny Tapeout's precheck](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152171065648)
-and [130/130 routed functional tests](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152171065666)
-passed. The [extracted timing report](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721/job/152146645282)
+The [layout of `04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
+has the current RTL and uses LibreLane 3.1.0rc1, Tiny Tapeout's current
+default. [Tiny Tapeout's precheck](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157971133886)
+and [130/130 routed functional tests](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157971134024)
+passed. The [extracted timing report](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515/job/157945659358)
 gave these worst slacks at the 60 MHz target.
 
 | Corner | Setup (ns) | Hold (ns) | Maximum-fanout warnings |
 |---|---:|---:|---:|
-| Fast | +5.1101 | +0.1061 | 147 |
-| Typical | +5.2788 | +0.2836 | 147 |
-| Slow | +3.7451 | +0.5998 | 147 |
+| Fast | +5.0556 | +0.1007 | 8 |
+| Typical | +5.1934 | +0.2756 | 8 |
+| Slow | +3.8918 | +0.5900 | 8 |
 
 The report found zero setup, hold, slew, capacitance, routing, LVS or
-antenna violations. It reports fanout separately. The same 147 drivers
-exceeded the fanout limit of eight in each corner. We traced 139 to
-clock tree leaves and eight to SRAM write-mask paths using the final
-netlist and each corner’s `checks.rpt` in the `GDS_logs` artifact.
-Loads ranged from 10 to 17. The earlier utilization
-figure measures placement within the 8×4 allocation at `2cae77c`.
+antenna violations. It reports fanout separately. The same eight drivers
+exceed the fanout limit of eight in each corner, with 14 or 16 loads. All
+eight carry write-mask bits to the SRAMs, which matter only while a program
+loads. The utilization figure above measures placement within the 8×4
+allocation at `2cae77c`.
 
-**The report also lists 16,012 power-grid violations.** They come from
-stage 21, which draws the power grid and checks it at once. At that point
-the stripes over the two SRAMs are missing, because the next stage
-[adds them](librelane_plugin_proteus/). The check after routing, stage 59,
+**The report also lists 212 power-grid violations.** They come from stage 21,
+which draws the power grid and checks it at once. At that point the supply
+pins of the two SRAMs have no stripes over them, because the next stage
+[adds those](librelane_plugin_proteus/). The check after routing, stage 59,
 finds every VPWR and VGND shape connected and a worst voltage drop of
-0.30 mV. Magic also counts 72 illegal overlaps between those
-stripes and a Metal4 keep-out in the SRAM's LEF outline. The SRAM's own
-layout has no Metal4 there. DRC, LVS and precheck passed.
+0.38 mV. DRC, LVS and precheck passed.
+
+**What the newer tool needed.** Its first run on this chip [failed](https://github.com/MikeKovetsky/proteus/actions/runs/49069050052).
+The SRAM's outline file claims a band of metal that the SRAM's layout does not
+have, so we [cut it out](librelane_plugin_proteus/trim_sram_lef.py), after Ken
+Pettit's recipe. That alone still failed hold by 0.24 ns, because the cells sat
+too tightly beside the SRAMs for the wires to get through. Lowering the
+placement density from 60 to 45 fixed it. The [previous layout](https://github.com/MikeKovetsky/proteus/actions/runs/49428359721)
+of the same RTL, on 3.1.0.dev4, had 147 fanout warnings and 16,012 power-grid
+violations.
 
 The local [mapped netlist](test/README.md#gate-level-simulation)
 uses functional IHP models with zero delay. The reset check follows each

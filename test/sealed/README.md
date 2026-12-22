@@ -27,7 +27,7 @@ The [rules and fingerprints](../../notes/sealed-test.md) were published before t
 | Swapped images: each scenario gets another one's program | 0 of 9 pass |
 | The 28 scored runs on the RTL core, clock for clock | 987,779 of 987,779 clocks match the model |
 | The whole chip, loaded and read through its pins, same judge | 9 of 9 pass |
-| Those pins replayed on the routed layout's gates | 1,106,428 of 1,106,428 clocks match. One inverted output is noticed |
+| Those pins replayed on the gates of the [routed layout](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515) | 1,106,428 of 1,106,428 clocks match. One inverted output is noticed |
 | 540 rounds of random traffic under the same checks | 540 pass, 1,800 runs, 60,750,426 clocks |
 
 The last row was written after the score, so it adds coverage and is not part of it.

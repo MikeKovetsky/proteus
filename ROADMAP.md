@@ -17,9 +17,9 @@ form was for updates only. The final entry form is still pending.
 - [x] **Write-up.** It leads with shadow mode, says what is new, credits
   earlier work and explains the layout warnings. Side projects moved to
   one line in the README.
-- [ ] **Layout on LibreLane 3.1.0rc1.** Tiny Tapeout’s current default failed
-  on two nets crossing an SRAM. Four fixes are ready to try in CI. The
-  pinned 3.1.0.dev4 build still passes.
+- [x] **Layout on LibreLane 3.1.0rc1**, Tiny Tapeout’s current default.
+  [`04e6f76`](https://github.com/MikeKovetsky/proteus/actions/runs/51143663515)
+  passed layout, precheck and 130/130 routed tests.
 - [x] **CAN, JTAG and SWD from the docs alone.** Three fresh agents passed
   all nine hidden scenarios on the only scored run. [Results and
   limits](test/sealed/).

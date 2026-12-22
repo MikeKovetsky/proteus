@@ -1,4 +1,4 @@
-netlist SHA-256 5b52653f5f7622b25feae4bbb13b7a913aced947e75de1081148b1dd3d41cbd6
+netlist SHA-256 c6af25ef6d414145cfb6c88fe67746ed3c991d2b70f484a591a462d0f7aef38e
 one inverted answer on P5 is noticed
 spi untraced, copy 1: caught in transaction 11, 11 transactions, 17060 clocks equal on every output
 spi untraced, copy 2: quiet, 36 transactions, 49943 clocks equal on every output
