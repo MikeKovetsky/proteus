@@ -31,6 +31,18 @@ DISP_SLICE2, DISP_NIBBLE, DISP_TCAM8, DISP_TCAM16 = range(4)
 PLACES = ((0, 3), (0, 1), (0, 2), (1, 3), (2, 3))  # the five, the one that others can share most easily first
 
 
+def config(outs, ins, msb=1, in_d=None, guard_c=False):
+    """The 16 bytes that wire one machine to its pins."""
+    in_d_en = 1 if in_d is not None else 0
+    in_d_pin = (in_d & 7) if in_d is not None else 0
+    return bytes([
+        outs[0] | outs[1] << 3,
+        outs[2] | outs[3] << 3,
+        ins[0] | ins[1] << 3 | in_d_en << 6,
+        ins[2] | msb << 3 | in_d_pin << 4 | int(guard_c) << 7,
+    ] + [0] * 12)
+
+
 class Node:
     def __init__(self, word_a, word_b, gated):
         self.word_a = word_a
@@ -45,6 +57,11 @@ class Node:
 class Table:
     def __init__(self):
         self.nodes = []
+        self.starts = [0]  # machine m starts at entry m, so in the node starts[m]
+
+    def machine(self, node):
+        """Another machine, which starts in `node`."""
+        self.starts.append(node)
 
     def node(self, pin=None, gate=0, shift=0, din=0, imm=0, src=0, dst=0, nop=0, kj=0, tload=0):
         """One entry. The first node made is where the machine starts. `pin` is (logical output, operation)."""
@@ -101,8 +118,8 @@ class Table:
         while True:
             for node in self.nodes:
                 self.simplify(node)
-            reached = {0: True}
-            order = [0]
+            order = list(self.starts)
+            reached = dict([(at, True) for at in order])
             for at in order:  # it grows as it goes
                 node = self.nodes[at]
                 for to in node.succ + (node.back,):
@@ -145,6 +162,7 @@ class Table:
                 node.back = None if old.back is None else group[old.back]
                 fresh.append(node)
             same = len(fresh) == len(self.nodes)
+            self.starts = [group[at] for at in self.starts]
             self.nodes = fresh
             if same:
                 return
@@ -188,17 +206,18 @@ class Table:
         return best
 
     def place(self, disps, fours, twos, ones):
-        return Placement(self.nodes).fill(disps, fours, twos, ones)
+        return Placement(self.nodes, self.starts).fill(disps, fours, twos, ones)
 
 
 class Placement:
-    def __init__(self, nodes):
+    def __init__(self, nodes, starts=(0,)):
         self.nodes = nodes
         self.at = {}     # address: node
         self.where = {}  # node: its addresses
         self.where_to = {}  # a successor block: (base, the low bits' use)
         self.top = 0     # one past the highest address in use
-        self.put(0, 0)
+        for addr in range(len(starts)):
+            self.put(addr, starts[addr])
 
     def put(self, addr, node):
         if node is None or addr in self.at:
@@ -362,19 +381,15 @@ class Placement:
             out.append((a | first << 9 | second << 13, b))
         return out
 
-    def image(self, outs, ins, msb=1, in_d=None, tcam=None, guard_c=False):
-        in_d_en = 1 if in_d is not None else 0
-        in_d_pin = (in_d & 7) if in_d is not None else 0
-        head = [
-            outs[0] | outs[1] << 3,
-            outs[2] | outs[3] << 3,
-            ins[0] | ins[1] << 3 | in_d_en << 6,
-            ins[2] | msb << 3 | in_d_pin << 4 | int(guard_c) << 7,
-        ]
+    def image(self, outs, ins, msb=1, in_d=None, tcam=None, guard_c=False, others=()):
+        """`others` holds the configuration of each machine after the first, from config()."""
         if self.top > DEPTH:
             raise ValueError("%d entries do not fit in %d" % (self.top, DEPTH))
         has_tcam = bool(tcam)
-        data = bytearray([1 | (0x80 if has_tcam else 0)] + head + [0] * 12)
+        data = bytearray([1 + len(others) | (0x80 if has_tcam else 0)])
+        for block in (config(outs, ins, msb, in_d, guard_c),) + tuple(others):
+            for byte in block:
+                data.append(byte)
         if has_tcam:
             data.append(len(tcam))
             for val, mask, cls in tcam:

@@ -28,7 +28,9 @@ R_OR_W = 9     # clocks to tell a read address from a write one, where their def
 LONGEST = ((100, 160), (400, 38))  # compares that fit between SCL falling and the ACK being due
 
 
-def subroutines(t, boot):
+def subroutines(t, boot, ops):
+    zero_out, one_out, bit_out = ops
+
     def guarded(node, low, high):
         """A wait on SCL that reset can break."""
         return t.when(node, (NRESET, SCL), (boot, low, boot, high))
@@ -70,9 +72,9 @@ def subroutines(t, boot):
 
     # ack, then take
     ack, ack_rise, ack_fall, ack_wait = [t.node() for _ in range(4)]
-    pull = t.node(pin=(SDA_OUT, T.LOW), dst=T.TO_S)
+    pull = t.node(pin=(SDA_OUT, zero_out), dst=T.TO_S)
     hold = t.node(tload=1, imm=HOLD)
-    let_go = t.node(pin=(SDA_OUT, T.RELEASE), kj=T.K_LOAD, imm=K8)
+    let_go = t.node(pin=(SDA_OUT, one_out), kj=T.K_LOAD, imm=K8)
     t.when(ack, (T.TZ,), (ack, pull))
     t.go(pull, ack_rise)
     guarded(ack_rise, ack_rise, ack_fall)
@@ -84,11 +86,11 @@ def subroutines(t, boot):
     # send, with the byte in S and K = 7. SCL is low after an address and high after a controller's ACK
     send, before_ack, acked, high, wait, next_bit, last_rise, last_fall, last_wait, ninth = [
         t.node() for _ in range(10)]
-    pull_first = t.node(pin=(SDA_OUT, T.LOW))
+    pull_first = t.node(pin=(SDA_OUT, zero_out))
     fall = t.node(tload=1, imm=HOLD)
-    drive = t.node(pin=(SDA_OUT, T.OPEN_DRAIN), shift=1, din=T.DIN_1, kj=T.K_DEC)
+    drive = t.node(pin=(SDA_OUT, bit_out), shift=1, din=T.DIN_1, kj=T.K_DEC)
     last_hold = t.node(tload=1, imm=HOLD)
-    release = t.node(pin=(SDA_OUT, T.RELEASE))
+    release = t.node(pin=(SDA_OUT, one_out))
     sent = t.node(nop=T.RETURN)
     t.when(send, (SCL,), (before_ack, high))
     t.when(before_ack, (T.TZ,), (before_ack, pull_first))
@@ -108,16 +110,19 @@ def subroutines(t, boot):
     return watch, take, ack, send
 
 
-def generate(bus, model):
+def build(model, alone=False):
+    """(the table, its longest compare chain, its longest decision in turns). `alone`: the answer goes to a pin
+    that nothing else drives, for shadow.py, and not to the open-drain bus."""
+    ops = (T.LOW, T.HIGH, T.DATA) if alone else (T.LOW, T.RELEASE, T.OPEN_DRAIN)  # a 0, a 1 and a data bit
     t = T.Table()
-    boot = t.node(pin=(SDA_OUT, T.RELEASE), dst=T.TO_S, kj=T.J_LOAD, imm=J1)
+    boot = t.node(pin=(SDA_OUT, ops[1]), dst=T.TO_S, kj=T.J_LOAD, imm=J1)
     waiting = t.node()
-    trap = t.node(pin=(SDA_OUT, T.RELEASE), dst=T.PUSH2, imm=0xEE)  # an input the host was told not to learn
+    trap = t.node(pin=(SDA_OUT, ops[1]), dst=T.PUSH2, imm=0xEE)  # an input the host was told not to learn
     halt = t.node()
     t.go(boot, waiting)
     t.go(trap, halt)
     t.go(halt, halt)
-    watch, take, ack, send = subroutines(t, boot)
+    watch, take, ack, send = subroutines(t, boot, ops)
 
     head, entry, readdressed, pre = {}, {}, {}, {}
     for q in range(model.n):
@@ -190,8 +195,11 @@ def generate(bus, model):
 
             chains.want(cases, usual, written)
     chains.build()
+    return t, chains.longest, chains.longest + (R_OR_W if split else 0)
 
-    slow = chains.longest + (R_OR_W if split else 0)
+
+def generate(bus, model):
+    t, chain, slow = build(model)
     room = None
     # Keep the 27 MHz image at standard mode. Budget the same absolute
     # decision interval and retain the conservative 14-clock data hold.
@@ -208,7 +216,7 @@ def generate(bus, model):
     packed = t.pack()
     return {
         "entries": packed.top,
-        "chain": chains.longest,
+        "chain": chain,
         "image": packed.image(OUTS, INS) if packed.top <= T.DEPTH else None,
         "differs": [
             "SDA changes a fixed time after SCL falls, where the device had its own delay",

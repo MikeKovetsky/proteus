@@ -35,7 +35,7 @@ DELAY = {"spi": 3, "i2c": 20}  # clocks from the edge to the device's answer: 50
 KIND = {"spi": 1, "i2c": 2}
 RECORD = struct.Struct("<QBBBB4x")
 
-Pins = namedtuple("Pins", "cycle line chip_oe chip_out status contention chip_high dev_oe")
+Pins = namedtuple("Pins", "cycle line chip_oe chip_out status contention chip_high dev_oe drove")
 
 
 def jobs():
@@ -85,6 +85,8 @@ def library():
         ("rise", None, [board, C.c_uint8, C.c_int]),
         ("run", None, [board, u64]),
         ("get", None, [board, C.POINTER(u64)]),
+        ("listen", None, [board, C.c_int, C.c_int]),
+        ("heard", C.c_size_t, [board, C.c_int, C.POINTER(C.c_void_p)]),
         ("clear", None, [board]),
         ("log", None, [board, C.c_int]),
         ("records", C.c_size_t, [board, C.POINTER(C.c_void_p)]),
@@ -102,7 +104,7 @@ class Board:
         self.lib = library()
         self.h = self.lib.brd_new(PULL[bus], seed)
         self.set_rise(60000)
-        self.raw = (C.c_uint64 * 8)()
+        self.raw = (C.c_uint64 * 9)()
         self.device = None
 
     def close(self):
@@ -151,6 +153,19 @@ class Board:
             limit = 2000000 + 4000 * (len(tx) + want)
         got = self.lib.brd_exchange(self.h, bytes(tx), len(tx), rx, want, rx2, 8, C.byref(n2), limit)
         return (None if got < want else rx.raw[:want]), rx2.raw[:n2.value]
+
+    def listen(self, on=True, gap=4):
+        """Read channels 1 and 2 from now on while the bus runs, `gap` clocks after each byte."""
+        self.lib.brd_listen(self.h, 1 if on else 0, gap)
+
+    def heard(self):
+        """What arrived on channels 1 and 2 since the last call."""
+        out = []
+        for port in (0, 1):
+            at = C.c_void_p()
+            count = self.lib.brd_heard(self.h, port, C.byref(at))
+            out.append(C.string_at(at, count) if count else b"")
+        return tuple(out)
 
     # ---- the pins' side
 

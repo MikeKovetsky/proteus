@@ -166,6 +166,30 @@ class Board {
     for (uint64_t i = 0; i < n; i++) tick();
   }
 
+  // ---- a host that reads both channels while the bus runs, `gap` clocks after each byte. It uses the same
+  //      four-clock waits as read() and select(), so what it can keep up with is what the link allows
+
+  void listen(bool on, int gap) {
+    if (!on) {
+      while (listening_ && half_) tick();
+      listening_ = false;
+      select(PORT_DATA);
+      return;
+    }
+    select(PORT_DATA);
+    listening_ = true;
+    half_ = false;
+    gap_ = gap < 4 ? 4 : gap;
+    hear_in_ = 1;
+    heard_[0].clear();
+    heard_[1].clear();
+  }
+  const std::vector<uint8_t> &heard(int port) {
+    given_[port] = std::move(heard_[port]);
+    heard_[port].clear();
+    return given_[port];
+  }
+
   void get(uint64_t *out) const {
     out[0] = cycle_;
     out[1] = line_;
@@ -175,10 +199,12 @@ class Board {
     out[5] = contention_;
     out[6] = chip_high_;
     out[7] = d_mask_;
+    out[8] = drove_;
   }
   void clear_faults() {
     contention_ = 0;
     chip_high_ = 0;
+    drove_ = c_oe_;
   }
 
   // ---- the log: one record per clock in which a pin's level or driver changed
@@ -246,6 +272,25 @@ class Board {
       dirty_ = false;
       resolve();
     }
+    if (listening_ && --hear_in_ <= 0) hear();
+  }
+
+  void hear() {
+    hear_in_ = 4;
+    if (!half_ && !(status() & ST_HAS)) {
+      port_ ^= 1;
+      drive_host();
+      return;
+    }
+    if (half_) {
+      heard_[port_].push_back(static_cast<uint8_t>(low_half_ | (status() & 15) << 4));
+      hear_in_ = gap_;
+    } else {
+      low_half_ = status() & 15;
+    }
+    half_ = !half_;
+    rd_ ^= 1;
+    drive_host();
   }
 
   void resolve() {
@@ -253,6 +298,7 @@ class Board {
       c_oe_ = top_->uio_oe;
       c_out_ = top_->uio_out & c_oe_;
       chip_high_ |= c_out_;
+      drove_ |= c_oe_;
       uint8_t oe = c_oe_ | d_mask_ | f_mask_;
       uint8_t high = c_out_ | (d_mask_ & d_val_) | (f_mask_ & f_val_);
       uint8_t low = (c_oe_ & ~c_out_) | (d_mask_ & ~d_val_) | (f_mask_ & ~f_val_);
@@ -471,6 +517,10 @@ class Board {
   int rise_ = 0;
   uint64_t high_at_[8] = {};
   uint8_t nib_ = 0, port_ = 0, wr_ = 0, rd_ = 0;
+  uint8_t drove_ = 0, low_half_ = 0;
+  bool listening_ = false, half_ = false;
+  int hear_in_ = 0, gap_ = 4;
+  std::vector<uint8_t> heard_[2], given_[2];
   int kind_ = DEV_NONE, delay_ = 0;
   Table t_;
   Quirks q_;
@@ -530,6 +580,12 @@ int brd_exchange(void *b, const uint8_t *tx, int ntx, uint8_t *rx, int nrx, uint
 void brd_far(void *b, uint8_t mask, uint8_t val) { static_cast<Board *>(b)->far(mask, val); }
 void brd_rise(void *b, uint8_t mask, int clocks) { static_cast<Board *>(b)->set_rise(mask, clocks); }
 void brd_run(void *b, uint64_t n) { static_cast<Board *>(b)->run(n); }
+void brd_listen(void *b, int on, int gap) { static_cast<Board *>(b)->listen(on, gap); }
+size_t brd_heard(void *b, int port, const void **p) {
+  const auto &v = static_cast<Board *>(b)->heard(port);
+  *p = v.data();
+  return v.size();
+}
 void brd_get(void *b, uint64_t *out) { static_cast<Board *>(b)->get(out); }
 void brd_clear(void *b) { static_cast<Board *>(b)->clear_faults(); }
 void brd_log(void *b, int on) { static_cast<Board *>(b)->log(on); }

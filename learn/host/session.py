@@ -9,7 +9,7 @@ The link has two calls, and they are the host's only way to the device:
 `told` is everything else the host knows, including bus timing, exploration bounds and, when explicitly
 requested, an SPI read-window contract. It contains no target transition table or expected answers."""
 
-from . import framed
+from . import framed, shadow
 from .bus import Refused
 from .i2c import I2c
 from .learner import Learner
@@ -26,6 +26,8 @@ TOLD = {
     "reset_us": 1,         # how long nRESET is held low
     "boot_us": 5,          # and how long the device then needs
     "inputs": None,        # the only symbols to learn, where every other is out of scope
+    "seen": None,          # conversations that broke an earlier copy: shadow.Watch.counterexample()
+    "shadow": 0,           # 1: also write the program that runs the copy beside the device (shadow.py)
     "frame_bytes": 0,      # opt in to the SPI command + fixed read window contract
     "extra": 1,            # m: states beyond those found that the depth suite must cover
     "max_states": None,    # or the most states the device has, phase included
@@ -39,7 +41,7 @@ TOLD = {
     "limit_alphabet": 64,
 }
 LEAST = {"reset_us": 1, "rate": 1, "serve": 1, "max_states": 1, "budget": 1, "limit_states": 1, "limit_alphabet": 1}
-MOST = {"reset_us": 255, "boot_us": 255, "extra": DEEPEST, "frame_bytes": 8}
+MOST = {"reset_us": 255, "boot_us": 255, "extra": DEEPEST, "frame_bytes": 8, "shadow": 1}
 
 
 def settings(told):
@@ -52,6 +54,15 @@ def settings(told):
         raise Refused("told", "the bus must be named: spi or i2c")
     if out["inputs"] is not None and (type(out["inputs"]) not in (list, tuple) or not out["inputs"]):
         raise Refused("told", "inputs is a list of symbols, or is not told")
+    if out["seen"] is not None:
+        if type(out["seen"]) not in (list, tuple):
+            raise Refused("told", "seen is a list of conversations, or is not told")
+        for word in out["seen"]:
+            if type(word) not in (list, tuple) or not 0 < len(word) <= shadow.LONGEST:
+                raise Refused("told", "a conversation is a list of 1 to %d symbols" % shadow.LONGEST)
+            for s in word:
+                if type(s) is not int or not 0 <= s < BUSES[out["bus"]].SYMBOLS:
+                    raise Refused("told", "%r is not a symbol of this bus" % (s,))
     if out["clock_khz"] not in (27000, 60000):
         raise Refused("told", "the supported clocks are 27000 and 60000 kHz")
     if out["rate"] is None:
@@ -59,12 +70,14 @@ def settings(told):
         out["rate"] = rates[out["bus"]]
     for key in TOLD:
         value = out[key]
-        if key in ("bus", "inputs") or (value is None and TOLD[key] is None):
+        if key in ("bus", "inputs", "seen") or (value is None and TOLD[key] is None):
             continue
         if type(value) is not int or value < LEAST.get(key, 0) or (key in MOST and value > MOST[key]):
             raise Refused("told", "%s cannot be %r" % (key, value))
     if out["frame_bytes"] and (out["bus"] != "spi" or out["inputs"] is not None or out["max_states"] is not None):
         raise Refused("told", "the SPI read window requires all opcodes and does not use a declared state bound")
+    if out["frame_bytes"] and (out["seen"] or out["shadow"]):
+        raise Refused("told", "the SPI read window neither starts from conversations nor runs beside the device")
     return out
 
 
@@ -114,6 +127,10 @@ def warnings(told, bus, model, search):
     lines.append("A device that a reset does not clear, or that remembers what came before it, can be copied "
                  "wrongly. The questions were repeated in another order, which catches some such devices.")
     lines.append("Questioning sends every byte value: on a real device that can write, erase or lock it.")
+    if told["seen"]:
+        lines.append("%d conversation%s that broke an earlier copy went in as counterexamples. The bounds above do "
+                     "not cover the behaviour they showed, so more of that kind can be missing."
+                     % (len(told["seen"]), "" if len(told["seen"]) == 1 else "s"))
     if search.checked:
         lines.append("The last pass compared %d answers and all agreed. If wrong answers came independently, "
                      "their rate is below 1 in %d at 95%% confidence. Faults that depend on history or time are "
@@ -167,7 +184,8 @@ def needs(told, bus):
 def run(told, link):
     """Plain data, always: either a program and what is known about it, or no program and why."""
     result = {"ok": False, "code": "ok", "reason": "", "image": None, "model": None, "stats": {},
-              "guarantee": [], "warnings": [], "flags": [], "differs": [], "told": None, "wiring": "", "needs": []}
+              "guarantee": [], "warnings": [], "flags": [], "differs": [], "told": None, "wiring": "", "needs": [],
+              "shadow": None}
     learner = search = None
     try:
         if hasattr(link, "clock_khz"):
@@ -203,6 +221,8 @@ def run(told, link):
         if clone["image"] is None:
             raise Refused("table", "the model needs %d table entries and the chip has 512" % clone["entries"])
         result["image"], result["ok"] = clone["image"], True
+        if told["shadow"]:
+            result["shadow"] = shadow.program(bus, model)
     except Refused as refusal:
         result["code"], result["reason"] = refusal.code, refusal.text
     except Exception as fault:

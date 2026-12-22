@@ -4,6 +4,9 @@
 
   python3 -m learn.challenge   a fresh private SPI device, frozen image and offline pin replay
   python3 -m learn swap        one simulated flash, a controller swap and negative controls
+  python3 -m learn shadow      the copy works beside its original, is caught, and is corrected: one device on each
+                               bus with a secret that questions do not find. --draw N HASH: N devices of each
+                               family instead, seeded from a commit's hash, every one counted
   python3 -m learn             the demonstration and the negative controls, in a few minutes, and an account
                                of each device learned, written for a person (--dot DIR: also as Graphviz graphs)
   python3 -m learn evaluate    the 160 devices seeded from the first freeze, every failure counted: the first
@@ -25,7 +28,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import account
-from .lab import board, cases, cloning, devices, families, judge, measure, passive, replace
+from .lab import board, cases, cloning, devices, families, judge, measure, passive, replace, shadow
 
 SHORT = (1000, 10000)  # transactions recorded, in the demonstration
 LONG = (100, 1000, 10000, 100000)
@@ -310,6 +313,80 @@ def baselines():
     return 0
 
 
+def shadowing():
+    """Two devices of the development set. In each, one part of the manual cannot be found by asking."""
+    board.build()
+    good = True
+    say("The device keeps its place. The copy runs in the chip beside it, answers on P5 only, and is compared with")
+    say("the device on every bit. RTL simulation, and a controller that uses the locked part of the manual in %g%%"
+        % (100 * shadow.RARE))
+    say("of its turns.")
+    for family in ("spi untraced", "i2c untraced"):
+        table = families.device(family, 0)
+        with board.Board(table.bus, 7) as on:
+            on.plug(table)
+            heading("%s: learn, run beside, relearn" % table.name)
+            seed = families.seed(family, 0)
+            result, done, seen = shadow.rounds(on, families.part(family, 0), table, seed)
+            for number, row in enumerate(done, 1):
+                if "outcome" not in row:
+                    say("copy %d: %s. %s" % (number, row["code"], row["reason"]))
+                    continue
+                say("copy %d: %d states, %d questions. Beside the device at %d kHz: %s" % (
+                    number, row["states"], row["queries"], row["khz"],
+                    "caught in transaction %d" % row["flagged"] if row["outcome"] == shadow.CAUGHT else
+                    "%s for %d transactions" % (row["outcome"], row["transactions"])))
+                if row["outcome"] == shadow.CAUGHT:
+                    say("    %-34s %-8s %s" % ("the controller", "device", "copy"))
+                    for line in shadow.spoken(table.bus, row["said"]):
+                        say("    %-34s %-8s %s" % line)
+                    say("    The host gives the %d symbols since the last reset back to the learner."
+                        % len(row["conversation"]))
+            verdict = judge.judge(on, table, result)["verdict"]
+            say("The judge, over every reachable state and symbol of the last copy: %s" % verdict)
+            rows = [{"rounds": done}]
+            for name, count in shadow.totals(rows).items():
+                say("    %-52s %d" % (name, count))
+            good = good and verdict == judge.EXACT and len(done) > 1
+
+            heading("%s: what it cannot do" % table.name)
+            on.plug(table)  # the judge had taken it off the board
+            first = shadow.rounds(on, families.part(family, 0), table, seed, rare=0.0, most=1)
+            quiet = first[1][0]
+            say("A controller that never opens the locked part: %s for %d transactions, and the copy is %s." % (
+                quiet["outcome"], quiet["transactions"], "right" if quiet["model_exact"] else "still wrong"))
+            good = good and quiet["outcome"] == shadow.QUIET and not quiet["model_exact"]
+            coming = shadow.traffic(families.part(family, 0), shadow.random.Random(seed))
+            slow = shadow.beside(on, table, first[0], coming, gap=60000)
+            say("A host that takes 1 ms over each byte: %s by transaction %d, so nothing is given to the "
+                "learner. Wrong answers on the bus: %d." % (
+                    "the chip reports a gap" if slow["outcome"] == shadow.LOST else slow["outcome"],
+                    slow["transactions"], slow["wrong_answers"]))
+            good = good and slow["outcome"] == shadow.LOST and not slow["wrong_answers"]
+    say()
+    say("All as it must be." if good else "NOT as it must be.")
+    return 0 if good else 1
+
+
+def shadow_draw(count, freeze, out):
+    began = time.time()
+    if out:
+        with open(out, "w"):
+            pass
+    tasks = [(family, i, freeze, {}) for i in range(count) for family in families.FAMILIES]
+    rows = shadow.evaluate(tasks, out, say=say)
+    heading("%d devices seeded from %s, each learned, run beside and relearned" % (len(rows), freeze[:7]))
+    for line in shadow.summary(rows):
+        say(line)
+    say("%.0f s" % (time.time() - began))
+    counted = shadow.totals(rows)
+    bad = (counted["answers on the bus that were not the device's"] or
+           counted["pins other than P5 driven, or two drivers at odds"] or
+           counted["flags on a copy that had made no mistake"] or
+           any(row["verdict"] in judge.FAILURES for row in rows))
+    return 1 if bad else 0
+
+
 def measurements():
     board.build()
     heading("Capacity: the generator alone, every program that fits judged on RTL")
@@ -332,8 +409,10 @@ def measurements():
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m learn", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", nargs="?", default="demo", choices=("swap", "demo", "evaluate", "baselines", "measure"))
-    parser.add_argument("--out", help="evaluate: also write each device's row to this file, as JSON lines")
+    parser.add_argument("what", nargs="?", default="demo", choices=("swap", "demo", "shadow", "evaluate", "baselines", "measure"))
+    parser.add_argument("--draw", nargs=2, metavar=("N", "HASH"), help="shadow: N devices of each family, seeded "
+                        "from this commit's full hash")
+    parser.add_argument("--out", help="evaluate, or shadow --draw: also write each device's row to this file, as JSON lines")
     parser.add_argument("--host", choices=("now", "first"), default="now",
                         help="evaluate: the host as it is now, or the first freeze's, from git")
     parser.add_argument("--dot", metavar="DIR", help="demo or swap: also write each learned device as a Graphviz graph here")
@@ -344,6 +423,8 @@ def main(argv=None):
         return 2
     if asked.what == "evaluate":
         return evaluation(asked.out, asked.host)
+    if asked.what == "shadow":
+        return shadow_draw(int(asked.draw[0]), asked.draw[1], asked.out) if asked.draw else shadowing()
     if asked.what == "baselines":
         return baselines()
     if asked.dot and not os.path.isdir(asked.dot):

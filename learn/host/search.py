@@ -104,6 +104,26 @@ class Search:
 
     # ---- stages
 
+    def seen(self, model):
+        """Conversations recorded while an earlier copy ran beside the device and was wrong (shadow.py). Each is
+        asked again from a reset. One that still goes wrong is cut to the shortest run of whole transactions that
+        does, because its tail can become a question that is asked of every state."""
+        for word in self.told["seen"] or ():
+            found = self.test(model, 0, tuple(word))
+            if not found:
+                continue
+            word = found[1]
+            states = model.path(0, word)
+            openings = [i for i in range(len(word)) if model.phases[states[i]] == 0]
+            last = 1
+            while last < len(openings):
+                shorter = self.test(model, 0, word[openings[-last]:])
+                if shorter:
+                    return shorter
+                last *= 2
+            return found
+        return None
+
     def prepare(self, model):
         if not model.minimal():
             raise Refused("internal", "two learned states cannot be told apart")
@@ -425,7 +445,7 @@ class Search:
         self.prepare(model)
         self.tests = self.checked = 0
         depth_cost = self.choose_depth(model)
-        stages = [("quick", self.quick), ("scout", self.scout), ("streaks", self.streaks), ("walks", self.walks)]
+        stages = [("seen", self.seen), ("quick", self.quick), ("scout", self.scout), ("streaks", self.streaks), ("walks", self.walks)]
         suites = [("sweep", self.sweep), ("depth", self.depth)]
         if depth_cost is not None and depth_cost < self.sweep_cost(model):
             suites.reverse()

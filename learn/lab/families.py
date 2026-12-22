@@ -398,13 +398,17 @@ FAMILIES = OrderedDict((
 ))
 
 
-def seed(family, i):
-    return int(hashlib.sha256(("%s %s %d" % (FREEZE, family, i)).encode("ascii")).hexdigest()[:15], 16)
+def seed(family, i, freeze=FREEZE):
+    return int(hashlib.sha256(("%s %s %d" % (freeze, family, i)).encode("ascii")).hexdigest()[:15], 16)
 
 
-def device(family, i):
-    part = FAMILIES[family](random.Random(seed(family, i)))
-    table = (devices.spi_table if part.name == "spi" else devices.i2c_table)(part)
+def part(family, i, freeze=FREEZE):
+    return FAMILIES[family](random.Random(seed(family, i, freeze)))
+
+
+def device(family, i, freeze=FREEZE):
+    drawn = part(family, i, freeze)
+    table = (devices.spi_table if drawn.name == "spi" else devices.i2c_table)(drawn)
     table.name = "%s #%d" % (family, i)
     return table
 

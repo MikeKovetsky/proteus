@@ -7,7 +7,7 @@
 #
 # Verilator, Icarus and cocotb come with the OSS CAD Suite.
 
-QUICK = test_guarantee test_learner test_table test_generators test_isolation test_lab test_families test_baselines test_board_clock test_selected_reset test_challenge test_verification
+QUICK = test_guarantee test_learner test_table test_generators test_isolation test_lab test_families test_baselines test_board_clock test_selected_reset test_challenge test_verification test_shadow
 
 .PHONY: all quick
 all:
