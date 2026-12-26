@@ -1,0 +1,34 @@
+# Every byte of the state table is written between reset and the first machine step.
+# Run with: sby -f loader.sby     (Yosys, SymbiYosys and Z3, all in the OSS CAD Suite)
+[options]
+mode prove
+depth 2
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -lib RM_IHPSG13_1P_512x32_c2_bm_bist_bb.v
+read_verilog -sv proteus_core.v proteus_fifo.v proteus_table.v
+hierarchy -top proteus_core
+proc
+# The address the machines read from is left free: it plays no part before they run.
+cutpoint proteus_core/w:run_addr
+flatten
+expose w:ld_st w:ld_pos w:ld_cnt
+# The SRAMs become ports, so nothing is assumed about what they hold.
+expose -evert t:RM_IHPSG13_1P_512x32_c2_bm_bist
+opt_clean
+read -formal loader.sv
+hierarchy -top loader
+proc
+flatten
+opt_clean
+prep -top loader
+
+[files]
+../../src/RM_IHPSG13_1P_512x32_c2_bm_bist_bb.v
+../../src/proteus_core.v
+../../src/proteus_fifo.v
+../../src/proteus_table.v
+loader.sv
